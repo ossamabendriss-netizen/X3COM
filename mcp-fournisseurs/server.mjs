@@ -228,25 +228,40 @@ async function exportShop({ boutique, dossier = "./export", photos = true, nom }
       all.push(...items);
       if (items.length < 100) break;
     }
+    const saveCatalog = () => fs.writeFile(path.join(dir, "catalogue.json"), JSON.stringify(addRetailPrices(all), null, 2));
+    await saveCatalog(); // catalogue enregistré tout de suite, avant les photos
+    console.log(`${nom || boutique} : ${all.length} produits trouvés, catalogue enregistré.`);
     let nbPhotos = 0;
     if (photos) {
+      const jobs = [];
       for (const g of all) {
         const ref = String(g.itemRef || g.goodsId || g.id || "produit").replace(/[^\w.-]/g, "_");
-        const urls = findImages(g);
         g.photosLocales = [];
-        for (const [i, u] of urls.entries()) {
+        findImages(g).forEach((u, i) => {
           const file = `${ref}_${i + 1}${path.extname(new URL(u).pathname) || ".jpg"}`;
-          try {
-            const res = await fetch(u);
-            if (!res.ok) continue;
-            await fs.writeFile(path.join(dir, "photos", file), Buffer.from(await res.arrayBuffer()));
-            g.photosLocales.push(`photos/${file}`);
-            nbPhotos++;
-          } catch {}
-        }
+          g.photosLocales.push(`photos/${file}`);
+          jobs.push({ u, dest: path.join(dir, "photos", file) });
+        });
       }
+      let done = 0, next = 0;
+      const worker = async () => {
+        while (next < jobs.length) {
+          const { u, dest } = jobs[next++];
+          try {
+            await fs.access(dest); nbPhotos++; // déjà téléchargée lors d'un essai précédent
+          } catch {
+            try {
+              const res = await fetch(u, { signal: AbortSignal.timeout(30000) });
+              if (res.ok) { await fs.writeFile(dest, Buffer.from(await res.arrayBuffer())); nbPhotos++; }
+            } catch {}
+          }
+          if (++done % 50 === 0 || done === jobs.length) process.stdout.write(`\r  photos ${done}/${jobs.length}   `);
+        }
+      };
+      await Promise.all(Array.from({ length: 8 }, worker));
+      if (jobs.length) process.stdout.write("\n");
     }
-    await fs.writeFile(path.join(dir, "catalogue.json"), JSON.stringify(addRetailPrices(all), null, 2));
+    await saveCatalog();
     return { boutique, produits: all.length, photos: nbPhotos, fichier: path.join(dir, "catalogue.json") };
 }
 
