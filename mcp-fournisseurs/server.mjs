@@ -98,6 +98,8 @@ async function loginViaBrowser() {
       const u = new URL(req.url());
       const t = u.searchParams.get("loginToken");
       if (u.hostname.endsWith("microstore.app") && t) token = t;
+      const m = u.pathname.match(/\/accounts\/(\d+)/);
+      if (u.hostname.endsWith("microstore.app") && m) accountId = m[1];
     } catch {}
   });
   await page.goto("https://web.microstore.app/");
@@ -105,6 +107,8 @@ async function loginViaBrowser() {
   console.log(">>> Une fois connecté, ouvre une des boutiques. La fenêtre se fermera toute seule.\n");
   const deadline = Date.now() + 10 * 60 * 1000;
   while (!token && Date.now() < deadline) await new Promise((r) => setTimeout(r, 1000));
+  // laisse quelques secondes au site pour charger le compte (et récupérer l'identifiant du compte)
+  for (let i = 0; i < 8 && !accountId; i++) await new Promise((r) => setTimeout(r, 1000));
   await browser.close();
   if (!token) throw new Error("Pas de connexion détectée après 10 minutes.");
   loginToken = token;
@@ -198,13 +202,28 @@ server.tool("produit", "Détail d'un produit (photos, variantes, prix pro et par
     return asText(addRetailPrices({ detail, skus, photos: findImages(detail) }));
   });
 
-async function exportShop({ boutique, dossier = "./export", photos = true }) {
-    const dir = path.resolve(dossier, boutique);
+// Trouve le premier tableau d'objets "produit" dans une réponse, quelle que soit sa forme.
+function extractItems(r, depth = 0) {
+  if (Array.isArray(r)) {
+    if (r.length && typeof r[0] === "object" && r[0] && ("goodsId" in r[0] || "itemRef" in r[0] || "id" in r[0])) return r;
+    for (const x of r) { const f = extractItems(x, depth + 1); if (f) return f; }
+    return depth === 0 ? r : null;
+  }
+  if (r && typeof r === "object" && depth < 4) {
+    for (const k of ["list", "goodsList", "goods", "records", "content", "items", "rows", "data"]) if (k in r) { const f = extractItems(r[k], depth + 1); if (f) return f; }
+    for (const v of Object.values(r)) { const f = extractItems(v, depth + 1); if (f && f.length) return f; }
+  }
+  return depth === 0 ? [] : null;
+}
+
+async function exportShop({ boutique, dossier = "./export", photos = true, nom }) {
+    const dir = path.resolve(dossier, (nom || boutique).replace(/[^\w. -]/g, "_"));
     await fs.mkdir(path.join(dir, "photos"), { recursive: true });
     const all = [];
     for (let page = 1; page <= 500; page++) {
       const r = await listGoods({ boutique, page, parPage: 100 });
-      const items = Array.isArray(r) ? r : r?.list || r?.records || r?.goods || r?.content || [];
+      if (page === 1) await fs.writeFile(path.join(dir, "diagnostic-page1.json"), JSON.stringify(r, null, 2).slice(0, 200000));
+      const items = extractItems(r);
       if (!items.length) break;
       all.push(...items);
       if (items.length < 100) break;
@@ -242,12 +261,24 @@ server.tool("requete_brute", "Appel GET brut à l'API microstore (pour explorer 
 if (process.argv[2] === "export") {
   // Mode ligne de commande : node server.mjs export  → exporte les 3 boutiques dans ./export
   try {
-    if (!(await loadSession())) await loginViaBrowser();
+    if (!(await loadSession()) || !accountId) await loginViaBrowser();
     console.log("Connecté.");
   } catch (e) { console.error("Échec de connexion :", e.message); process.exit(1); }
-  for (const boutique of SHOPS) {
-    try { console.log("OK", await exportShop({ boutique })); }
-    catch (e) { console.error(`Erreur sur ${boutique} :`, e.message); }
+  let cibles = [];
+  if (accountId) {
+    try {
+      const liees = extractItems(unwrap(await call(`/accounts/${accountId}/companies`)));
+      await fs.mkdir("export", { recursive: true });
+      await fs.writeFile(path.join("export", "boutiques-liees.json"), JSON.stringify(liees, null, 2));
+      cibles = liees.map((c) => ({ boutique: "c:" + (c.companyId ?? c.id), nom: c.companyName || c.name || c.shopName || String(c.companyId ?? c.id) }))
+        .filter((c) => c.boutique !== "c:undefined");
+      console.log("Boutiques liées à ton compte :", cibles.map((c) => c.nom).join(", ") || "aucune");
+    } catch (e) { console.error("Impossible de lister les boutiques liées :", e.message); }
+  }
+  if (!cibles.length) cibles = SHOPS.map((b) => ({ boutique: b }));
+  for (const c of cibles) {
+    try { console.log("OK", await exportShop(c)); }
+    catch (e) { console.error(`Erreur sur ${c.nom || c.boutique} :`, e.message); }
   }
   console.log("Terminé. Résultats dans le dossier", path.resolve("export"));
 } else {
