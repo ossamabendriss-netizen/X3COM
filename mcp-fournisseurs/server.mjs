@@ -18,7 +18,7 @@ import path from "node:path";
 
 const API = "https://v2.microstore.app/api";
 const COEF = Number(process.env.PRICE_COEF || 1.5);
-const SHOPS = (process.env.MS_SHOPS || "gdm,euromeuble,elifmeubles").split(",").map((s) => s.trim()).filter(Boolean);
+const SHOPS = (process.env.MS_SHOPS || "gdm,602158719713").split(",").map((s) => s.trim()).filter(Boolean);
 
 let loginToken = "";
 let accountId = "";
@@ -74,7 +74,7 @@ async function ensureLogin() { if (!loginToken) await login(); }
 
 const companyCache = new Map();
 async function companyId(shop) {
-  if (/^\d+$/.test(shop)) return shop;
+  if (shop.startsWith("c:")) return shop.slice(2); // companyId direct
   if (!companyCache.has(shop)) {
     const d = unwrap(await call(`/companies/msCompanyId/${shop}`));
     const id = d?.companyId ?? d?.id;
@@ -105,7 +105,7 @@ function findImages(obj, acc = new Set()) {
 }
 
 const asText = (x) => ({ content: [{ type: "text", text: typeof x === "string" ? x : JSON.stringify(x, null, 2) }] });
-const shopArg = z.string().describe(`Boutique : ${SHOPS.join(", ")} (ou un companyId numérique)`);
+const shopArg = z.string().describe(`Boutique : ${SHOPS.join(", ")} (nom ou msId, ou "c:<companyId>")`);
 
 const server = new McpServer({ name: "fournisseurs-meubles", version: "1.0.0" });
 
