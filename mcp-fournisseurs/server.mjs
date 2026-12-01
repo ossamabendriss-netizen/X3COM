@@ -15,6 +15,7 @@ import { z } from "zod";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const API = "https://v2.microstore.app/api";
 const COEF = Number(process.env.PRICE_COEF || 1.5);
@@ -36,7 +37,10 @@ async function call(p, { method = "GET", query = {}, body, auth = true } = {}) {
   const text = await res.text();
   let json;
   try { json = JSON.parse(text); } catch { json = text; }
-  if (res.status === 401) throw new Error("Session expirée ou non connectée : appelle l'outil `connexion`.");
+  if (res.status === 401) {
+    try { await fs.unlink(SESSION_FILE); } catch {}
+    throw new Error("Session expirée : relance l'export pour te reconnecter.");
+  }
   if (!res.ok) throw new Error(`HTTP ${res.status} sur ${p} : ${text.slice(0, 300)}`);
   return json;
 }
@@ -70,7 +74,49 @@ async function login() {
   return { accountId };
 }
 
-async function ensureLogin() { if (!loginToken) await login(); }
+const SESSION_FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), ".session.json");
+
+async function loadSession() {
+  if (process.env.MS_LOGIN_TOKEN) { loginToken = process.env.MS_LOGIN_TOKEN; return true; }
+  try { const j = JSON.parse(await fs.readFile(SESSION_FILE, "utf8")); loginToken = j.loginToken; accountId = j.accountId || ""; return !!loginToken; }
+  catch { return false; }
+}
+
+// Ouvre Edge/Chrome sur web.microstore.app : tu te connectes toi-même (numéro, captcha, code SMS),
+// puis on récupère le jeton de session que le site envoie dans ses requêtes.
+async function loginViaBrowser() {
+  const { chromium } = await import("playwright-core");
+  let browser;
+  for (const opts of [{ channel: "msedge" }, { channel: "chrome" }, {}]) {
+    try { browser = await chromium.launch({ ...opts, headless: false }); break; } catch {}
+  }
+  if (!browser) throw new Error("Ni Microsoft Edge ni Google Chrome trouvé sur ce PC.");
+  const page = await browser.newPage();
+  let token = "";
+  page.on("request", (req) => {
+    try {
+      const u = new URL(req.url());
+      const t = u.searchParams.get("loginToken");
+      if (u.hostname.endsWith("microstore.app") && t) token = t;
+    } catch {}
+  });
+  await page.goto("https://web.microstore.app/");
+  console.log("\n>>> Connecte-toi dans la fenêtre du navigateur (numéro + code SMS).");
+  console.log(">>> Une fois connecté, ouvre une des boutiques. La fenêtre se fermera toute seule.\n");
+  const deadline = Date.now() + 10 * 60 * 1000;
+  while (!token && Date.now() < deadline) await new Promise((r) => setTimeout(r, 1000));
+  await browser.close();
+  if (!token) throw new Error("Pas de connexion détectée après 10 minutes.");
+  loginToken = token;
+  await fs.writeFile(SESSION_FILE, JSON.stringify({ loginToken, accountId, date: new Date().toISOString() }));
+  return { ok: true };
+}
+
+async function ensureLogin() {
+  if (loginToken) return;
+  if (await loadSession()) return;
+  await login();
+}
 
 const companyCache = new Map();
 async function companyId(shop) {
@@ -109,8 +155,8 @@ const shopArg = z.string().describe(`Boutique : ${SHOPS.join(", ")} (nom ou msId
 
 const server = new McpServer({ name: "fournisseurs-meubles", version: "1.0.0" });
 
-server.tool("connexion", "Se connecter à microstore avec le compte pro (MS_PHONE / MS_PASSWORD).", {}, async () =>
-  asText({ ok: true, ...(await login()), boutiques: SHOPS, coefficient: COEF }));
+server.tool("connexion", "Ouvre le navigateur pour se connecter à microstore (numéro + code SMS) et mémorise la session.", {}, async () =>
+  asText({ ...(await loginViaBrowser()), boutiques: SHOPS, coefficient: COEF }));
 
 server.tool("boutiques", "Liste les boutiques fournisseurs liées au compte pro.", {}, async () => {
   await ensureLogin();
@@ -195,13 +241,8 @@ server.tool("requete_brute", "Appel GET brut à l'API microstore (pour explorer 
 
 if (process.argv[2] === "export") {
   // Mode ligne de commande : node server.mjs export  → exporte les 3 boutiques dans ./export
-  const readline = await import("node:readline/promises");
-  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  if (!process.env.MS_PHONE) process.env.MS_PHONE = (await rl.question("Numéro de téléphone du compte pro (sans le 0, ex. 612345678) : ")).trim();
-  if (!process.env.MS_PASSWORD) process.env.MS_PASSWORD = (await rl.question("Mot de passe : ")).trim();
-  rl.close();
   try {
-    await login();
+    if (!(await loadSession())) await loginViaBrowser();
     console.log("Connecté.");
   } catch (e) { console.error("Échec de connexion :", e.message); process.exit(1); }
   for (const boutique of SHOPS) {

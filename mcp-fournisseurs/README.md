@@ -8,7 +8,7 @@ avec le **prix particulier calculé ×1,5**.
 
 | Outil | Rôle |
 |---|---|
-| `connexion` | Se connecte avec ton téléphone + mot de passe pro |
+| `connexion` | Ouvre Edge/Chrome sur web.microstore.app : tu te connectes (numéro + code SMS), la session est mémorisée |
 | `boutiques` | Boutiques configurées / liées à ton compte |
 | `categories` | Catégories d'une boutique |
 | `produits` | Liste paginée, avec `…Particulier` = prix × 1,5 |
@@ -16,7 +16,17 @@ avec le **prix particulier calculé ×1,5**.
 | `exporter_catalogue` | Tout le catalogue → `export/<boutique>/catalogue.json` + `photos/` |
 | `requete_brute` | Appel GET libre à l'API (debug) |
 
-## Installation (sur ton ordinateur)
+## Export rapide (Windows)
+
+1. Installer Node.js LTS (https://nodejs.org)
+2. Double-cliquer sur `LANCER-EXPORT.bat`
+3. Une fenêtre Edge s'ouvre sur web.microstore.app : te connecter (numéro, captcha, code SMS),
+   puis ouvrir une boutique. La fenêtre se ferme et l'export démarre.
+4. Résultat dans `export/<boutique>/catalogue.json` + `photos/`
+
+La session est gardée dans `.session.json` (jamais commité) : les fois suivantes, plus besoin de se reconnecter.
+
+## Installation comme serveur MCP
 
 ```bash
 cd mcp-fournisseurs
@@ -32,9 +42,6 @@ Ajouter dans Claude Desktop / Claude Code (`claude mcp add` ou fichier de config
       "command": "node",
       "args": ["/chemin/vers/X3COM/mcp-fournisseurs/server.mjs"],
       "env": {
-        "MS_PHONE": "6XXXXXXXX",
-        "MS_COUNTRY_CODE": "33",
-        "MS_PASSWORD": "ton-mot-de-passe",
         "MS_SHOPS": "gdm,602158719713,611968309644",
         "PRICE_COEF": "1.5"
       }
@@ -43,7 +50,7 @@ Ajouter dans Claude Desktop / Claude Code (`claude mcp add` ou fichier de config
 }
 ```
 
-Le mot de passe reste dans ta config locale, il n'est jamais commité.
+Aucun mot de passe dans la config : la connexion se fait dans le navigateur.
 
 ## À vérifier au premier lancement
 
