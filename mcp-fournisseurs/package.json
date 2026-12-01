@@ -1,0 +1,19 @@
+{
+  "name": "mcp-fournisseurs",
+  "version": "1.0.0",
+  "description": "MCP catalogues pro GDM / Euromeuble / Elif Meubles (microstore.app) avec prix particulier x1.5",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^3.25.76"
+  },
+  "type": "module",
+  "bin": {
+    "mcp-fournisseurs": "server.mjs"
+  }
+}

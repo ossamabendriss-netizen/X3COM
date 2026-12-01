@@ -1,0 +1,194 @@
+#!/usr/bin/env node
+// Serveur MCP "fournisseurs" : accès en lecture aux catalogues pro GDM, Euromeuble et Elif Meubles
+// (applis basées sur la plateforme microstore.app), avec ton propre compte client pro.
+//
+// Identifiants lus dans les variables d'environnement (jamais dans le code) :
+//   MS_PHONE        numéro de téléphone du compte pro (ex. 612345678)
+//   MS_COUNTRY_CODE indicatif sans "+" (défaut 33)
+//   MS_PASSWORD     mot de passe du compte
+//   MS_SHOPS        identifiants de boutiques séparés par des virgules (défaut gdm,euromeuble,elifmeubles)
+//   PRICE_COEF      coefficient de revente particulier (défaut 1.5)
+
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+
+const API = "https://v2.microstore.app/api";
+const COEF = Number(process.env.PRICE_COEF || 1.5);
+const SHOPS = (process.env.MS_SHOPS || "gdm,euromeuble,elifmeubles").split(",").map((s) => s.trim()).filter(Boolean);
+
+let loginToken = "";
+let accountId = "";
+
+async function call(p, { method = "GET", query = {}, body, auth = true } = {}) {
+  const url = new URL(API + p);
+  const q = { ...query, terminal: "h5", bigScreen: "false", lang: "fr", defaultLang: "en" };
+  if (auth) q.loginToken = loginToken;
+  for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
+  const res = await fetch(url, {
+    method,
+    headers: body ? { "content-type": "application/json" } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let json;
+  try { json = JSON.parse(text); } catch { json = text; }
+  if (res.status === 401) throw new Error("Session expirée ou non connectée : appelle l'outil `connexion`.");
+  if (!res.ok) throw new Error(`HTTP ${res.status} sur ${p} : ${text.slice(0, 300)}`);
+  return json;
+}
+
+const unwrap = (r) => (r && typeof r === "object" && "data" in r ? r.data : r);
+
+function rsaEncrypt(publicKey, plain) {
+  let pem = publicKey.trim();
+  if (!pem.includes("BEGIN")) pem = `-----BEGIN PUBLIC KEY-----\n${pem.match(/.{1,64}/g).join("\n")}\n-----END PUBLIC KEY-----`;
+  return crypto.publicEncrypt({ key: pem, padding: crypto.constants.RSA_PKCS1_PADDING }, Buffer.from(plain)).toString("base64");
+}
+
+async function login() {
+  const { MS_PHONE, MS_PASSWORD } = process.env;
+  if (!MS_PHONE || !MS_PASSWORD) throw new Error("Définis MS_PHONE et MS_PASSWORD dans la config du serveur MCP.");
+  const keyRes = await call("/system/security/key", { auth: false });
+  const key = typeof keyRes === "string" ? keyRes : unwrap(keyRes)?.publicKey || unwrap(keyRes);
+  const body = {
+    loginSource: "PCWeb",
+    phoneNumber: MS_PHONE,
+    countryCode: process.env.MS_COUNTRY_CODE || "33",
+  };
+  if (typeof key === "string" && key.length > 50) body.data = rsaEncrypt(key, JSON.stringify({ password: MS_PASSWORD }));
+  else body.password = MS_PASSWORD;
+  const r = await call("/logins", { method: "POST", body, auth: false });
+  if (r && r.success === false) throw new Error("Connexion refusée : " + (r.errorMessage || JSON.stringify(r).slice(0, 300)));
+  const d = unwrap(r) || {};
+  loginToken = d.loginToken || d.token || "";
+  accountId = d.loginId || d.accountId || "";
+  if (!loginToken) throw new Error("Pas de jeton reçu : " + JSON.stringify(r).slice(0, 300));
+  return { accountId };
+}
+
+async function ensureLogin() { if (!loginToken) await login(); }
+
+const companyCache = new Map();
+async function companyId(shop) {
+  if (/^\d+$/.test(shop)) return shop;
+  if (!companyCache.has(shop)) {
+    const d = unwrap(await call(`/companies/msCompanyId/${shop}`));
+    const id = d?.companyId ?? d?.id;
+    if (!id) throw new Error(`Boutique "${shop}" introuvable : ${JSON.stringify(d).slice(0, 200)}`);
+    companyCache.set(shop, String(id));
+  }
+  return companyCache.get(shop);
+}
+
+// Ajoute un champ "<nom>Particulier" = prix × COEF à côté de chaque champ numérique dont le nom contient "price".
+function addRetailPrices(obj) {
+  if (Array.isArray(obj)) return obj.map(addRetailPrices);
+  if (!obj || typeof obj !== "object") return obj;
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    out[k] = addRetailPrices(v);
+    const n = typeof v === "string" ? Number(v) : v;
+    if (/price/i.test(k) && typeof n === "number" && Number.isFinite(n) && n > 0) out[k + "Particulier"] = Math.round(n * COEF * 100) / 100;
+  }
+  return out;
+}
+
+function findImages(obj, acc = new Set()) {
+  if (typeof obj === "string" && /^https?:\/\/.*\.(jpe?g|png|webp)/i.test(obj)) acc.add(obj.split("?")[0]);
+  else if (Array.isArray(obj)) obj.forEach((x) => findImages(x, acc));
+  else if (obj && typeof obj === "object") Object.values(obj).forEach((x) => findImages(x, acc));
+  return [...acc];
+}
+
+const asText = (x) => ({ content: [{ type: "text", text: typeof x === "string" ? x : JSON.stringify(x, null, 2) }] });
+const shopArg = z.string().describe(`Boutique : ${SHOPS.join(", ")} (ou un companyId numérique)`);
+
+const server = new McpServer({ name: "fournisseurs-meubles", version: "1.0.0" });
+
+server.tool("connexion", "Se connecter à microstore avec le compte pro (MS_PHONE / MS_PASSWORD).", {}, async () =>
+  asText({ ok: true, ...(await login()), boutiques: SHOPS, coefficient: COEF }));
+
+server.tool("boutiques", "Liste les boutiques fournisseurs liées au compte pro.", {}, async () => {
+  await ensureLogin();
+  const liees = accountId ? unwrap(await call(`/accounts/${accountId}/companies`)) : null;
+  return asText({ configurees: SHOPS, lieesAuCompte: liees });
+});
+
+server.tool("categories", "Catégories de produits d'une boutique.", { boutique: shopArg }, async ({ boutique }) => {
+  await ensureLogin();
+  const id = await companyId(boutique);
+  return asText(unwrap(await call(`/companies/${id}/goods/categories`, { query: { pageNumber: 1, pageSize: 200, displayDefaultGoods: true, fromHomepage: true } })));
+});
+
+const listShape = {
+  boutique: shopArg,
+  page: z.number().int().min(1).default(1),
+  parPage: z.number().int().min(1).max(100).default(50),
+  categorieId: z.string().optional(),
+  recherche: z.string().optional(),
+};
+async function listGoods({ boutique, page, parPage, categorieId, recherche }) {
+  await ensureLogin();
+  const id = await companyId(boutique);
+  return unwrap(await call(`/companies/${id}/goods`, {
+    query: { pageNumber: page, pageSize: parPage, categoryId: categorieId, keyword: recherche },
+  }));
+}
+
+server.tool("produits", `Liste les produits avec prix pro et prix particulier (×${COEF}).`, listShape, async (a) =>
+  asText(addRetailPrices(await listGoods(a))));
+
+server.tool("produit", "Détail d'un produit (photos, variantes, prix pro et particulier).", { boutique: shopArg, produitId: z.string() },
+  async ({ boutique, produitId }) => {
+    await ensureLogin();
+    const id = await companyId(boutique);
+    const detail = unwrap(await call(`/companies/${id}/goods/${produitId}`));
+    let skus = null;
+    try { skus = unwrap(await call(`/companies/${id}/goods/${produitId}/skus`)); } catch {}
+    return asText(addRetailPrices({ detail, skus, photos: findImages(detail) }));
+  });
+
+server.tool("exporter_catalogue",
+  `Exporte tout le catalogue d'une boutique en JSON (prix ×${COEF}) et télécharge les photos dans un dossier local.`,
+  { boutique: shopArg, dossier: z.string().default("./export"), photos: z.boolean().default(true) },
+  async ({ boutique, dossier, photos }) => {
+    const dir = path.resolve(dossier, boutique);
+    await fs.mkdir(path.join(dir, "photos"), { recursive: true });
+    const all = [];
+    for (let page = 1; page <= 500; page++) {
+      const r = await listGoods({ boutique, page, parPage: 100 });
+      const items = Array.isArray(r) ? r : r?.list || r?.records || r?.goods || r?.content || [];
+      if (!items.length) break;
+      all.push(...items);
+      if (items.length < 100) break;
+    }
+    let nbPhotos = 0;
+    if (photos) {
+      for (const g of all) {
+        const ref = String(g.itemRef || g.goodsId || g.id || "produit").replace(/[^\w.-]/g, "_");
+        const urls = findImages(g);
+        g.photosLocales = [];
+        for (const [i, u] of urls.entries()) {
+          const file = `${ref}_${i + 1}${path.extname(new URL(u).pathname) || ".jpg"}`;
+          try {
+            const res = await fetch(u);
+            if (!res.ok) continue;
+            await fs.writeFile(path.join(dir, "photos", file), Buffer.from(await res.arrayBuffer()));
+            g.photosLocales.push(`photos/${file}`);
+            nbPhotos++;
+          } catch {}
+        }
+      }
+    }
+    await fs.writeFile(path.join(dir, "catalogue.json"), JSON.stringify(addRetailPrices(all), null, 2));
+    return asText({ boutique, produits: all.length, photos: nbPhotos, fichier: path.join(dir, "catalogue.json") });
+  });
+
+server.tool("requete_brute", "Appel GET brut à l'API microstore (pour explorer un champ manquant).", { chemin: z.string().describe("ex. /companies/123/goods") },
+  async ({ chemin }) => { await ensureLogin(); return asText(await call(chemin)); });
+
+await server.connect(new StdioServerTransport());
