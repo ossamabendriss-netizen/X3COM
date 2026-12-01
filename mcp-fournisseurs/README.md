@@ -35,7 +35,7 @@ Ajouter dans Claude Desktop / Claude Code (`claude mcp add` ou fichier de config
         "MS_PHONE": "6XXXXXXXX",
         "MS_COUNTRY_CODE": "33",
         "MS_PASSWORD": "ton-mot-de-passe",
-        "MS_SHOPS": "gdm,602158719713",
+        "MS_SHOPS": "gdm,602158719713,611968309644",
         "PRICE_COEF": "1.5"
       }
     }
@@ -47,7 +47,7 @@ Le mot de passe reste dans ta config locale, il n'est jamais commité.
 
 ## À vérifier au premier lancement
 
-- Boutiques connues : `gdm` (GDM Design), `602158719713` (Euromeuble / EURODESIGN). Elif Meubles : identifiant à trouver,
+- Boutiques connues : `gdm` (GDM Design), `602158719713` (Euromeuble / EURODESIGN). `611968309644` (Elif Meubles / Tendance).
   si `categories` répond « introuvable », ouvre le lien de partage de la boutique
   dans l'appli (Partager → lien `xxx.microstore.app`) et mets le bon nom dans `MS_SHOPS`.
 - Le format exact des réponses (noms des champs de prix) n'a pas pu être testé :

@@ -6,7 +6,7 @@
 //   MS_PHONE        numéro de téléphone du compte pro (ex. 612345678)
 //   MS_COUNTRY_CODE indicatif sans "+" (défaut 33)
 //   MS_PASSWORD     mot de passe du compte
-//   MS_SHOPS        identifiants de boutiques séparés par des virgules (défaut gdm,euromeuble,elifmeubles)
+//   MS_SHOPS        identifiants de boutiques séparés par des virgules (défaut gdm,602158719713,611968309644)
 //   PRICE_COEF      coefficient de revente particulier (défaut 1.5)
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -18,7 +18,7 @@ import path from "node:path";
 
 const API = "https://v2.microstore.app/api";
 const COEF = Number(process.env.PRICE_COEF || 1.5);
-const SHOPS = (process.env.MS_SHOPS || "gdm,602158719713").split(",").map((s) => s.trim()).filter(Boolean);
+const SHOPS = (process.env.MS_SHOPS || "gdm,602158719713,611968309644").split(",").map((s) => s.trim()).filter(Boolean);
 
 let loginToken = "";
 let accountId = "";
