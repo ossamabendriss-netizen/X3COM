@@ -152,10 +152,7 @@ server.tool("produit", "Détail d'un produit (photos, variantes, prix pro et par
     return asText(addRetailPrices({ detail, skus, photos: findImages(detail) }));
   });
 
-server.tool("exporter_catalogue",
-  `Exporte tout le catalogue d'une boutique en JSON (prix ×${COEF}) et télécharge les photos dans un dossier local.`,
-  { boutique: shopArg, dossier: z.string().default("./export"), photos: z.boolean().default(true) },
-  async ({ boutique, dossier, photos }) => {
+async function exportShop({ boutique, dossier = "./export", photos = true }) {
     const dir = path.resolve(dossier, boutique);
     await fs.mkdir(path.join(dir, "photos"), { recursive: true });
     const all = [];
@@ -185,10 +182,33 @@ server.tool("exporter_catalogue",
       }
     }
     await fs.writeFile(path.join(dir, "catalogue.json"), JSON.stringify(addRetailPrices(all), null, 2));
-    return asText({ boutique, produits: all.length, photos: nbPhotos, fichier: path.join(dir, "catalogue.json") });
-  });
+    return { boutique, produits: all.length, photos: nbPhotos, fichier: path.join(dir, "catalogue.json") };
+}
+
+server.tool("exporter_catalogue",
+  `Exporte tout le catalogue d'une boutique en JSON (prix ×${COEF}) et télécharge les photos dans un dossier local.`,
+  { boutique: shopArg, dossier: z.string().default("./export"), photos: z.boolean().default(true) },
+  async (a) => asText(await exportShop(a)));
 
 server.tool("requete_brute", "Appel GET brut à l'API microstore (pour explorer un champ manquant).", { chemin: z.string().describe("ex. /companies/123/goods") },
   async ({ chemin }) => { await ensureLogin(); return asText(await call(chemin)); });
 
-await server.connect(new StdioServerTransport());
+if (process.argv[2] === "export") {
+  // Mode ligne de commande : node server.mjs export  → exporte les 3 boutiques dans ./export
+  const readline = await import("node:readline/promises");
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  if (!process.env.MS_PHONE) process.env.MS_PHONE = (await rl.question("Numéro de téléphone du compte pro (sans le 0, ex. 612345678) : ")).trim();
+  if (!process.env.MS_PASSWORD) process.env.MS_PASSWORD = (await rl.question("Mot de passe : ")).trim();
+  rl.close();
+  try {
+    await login();
+    console.log("Connecté.");
+  } catch (e) { console.error("Échec de connexion :", e.message); process.exit(1); }
+  for (const boutique of SHOPS) {
+    try { console.log("OK", await exportShop({ boutique })); }
+    catch (e) { console.error(`Erreur sur ${boutique} :`, e.message); }
+  }
+  console.log("Terminé. Résultats dans le dossier", path.resolve("export"));
+} else {
+  await server.connect(new StdioServerTransport());
+}
