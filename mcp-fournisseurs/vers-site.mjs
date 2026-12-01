@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Convertit export/<boutique>/catalogue.json (format brut microstore) en catalogue compact pour le site Lovable :
 //   { id, ref, nom, categorie, prix, photos[], description?, dimensions?, couleurs? }
-// prix = prix pro × PRICE_COEF (défaut 1,5), arrondi à l'euro supérieur ; null si inconnu.
+// prix TTC = prix pro HT × PRICE_COEF (défaut 1,5) × TVA (défaut 1,2), arrondi à l'euro supérieur ; null si inconnu.
 //
 // Usage : node vers-site.mjs            → traite tous les dossiers de ./export
 // Résultat : export/<boutique>/site-catalogue.json  (à coller dans src/data/catalogue.json du site)
@@ -10,6 +10,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 const COEF = Number(process.env.PRICE_COEF || 1.5);
+const TVA = Number(process.env.TVA || 1.2); // mettre TVA=1 si franchise en base de TVA
 const root = path.resolve(process.argv[2] || "export");
 
 const pick = (o, keys) => { for (const k of keys) if (o?.[k] != null && o[k] !== "") return o[k]; };
@@ -50,7 +51,7 @@ for (const d of await fs.readdir(root, { withFileTypes: true })) {
       ref,
       nom: String(pick(g, ["name", "goodsName", "title"]) ?? ref),
       categorie: nomCat(g),
-      prix: p == null ? null : Math.ceil(p * COEF),
+      prix: p == null ? null : Math.ceil(p * COEF * TVA),
       photos: images(g).slice(0, 6),
       description: pick(g, ["description", "desc", "remark"]) || undefined,
       dimensions: pick(g, ["size", "dimensions", "spec"]) || undefined,
