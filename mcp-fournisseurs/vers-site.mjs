@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Convertit export/<boutique>/catalogue.json (format brut microstore) en catalogue compact pour le site Lovable :
 //   { id, ref, nom, categorie, prix, photos[], description?, dimensions?, couleurs? }
-// prix TTC = prix pro HT × PRICE_COEF (défaut 1,5) × TVA (défaut 1,2), arrondi à l'euro supérieur ; null si inconnu.
+// prix TTC = prix pro HT × PRICE_COEF (défaut 2) × TVA (défaut 1,2), arrondi à l'euro supérieur ; null si inconnu.
 //
 // Usage : node vers-site.mjs            → traite tous les dossiers de ./export
 // Résultat : export/<boutique>/site-catalogue.json  (à coller dans src/data/catalogue.json du site)
@@ -9,7 +9,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-const COEF = Number(process.env.PRICE_COEF || 1.5);
+const COEF = Number(process.env.PRICE_COEF || 2); // prix réel ; le prix barré (x2,5) est calculé par le site (coefPrixBarre 1.25)
 const TVA = Number(process.env.TVA || 1.2); // mettre TVA=1 si franchise en base de TVA
 const root = path.resolve(process.argv[2] || "export");
 
