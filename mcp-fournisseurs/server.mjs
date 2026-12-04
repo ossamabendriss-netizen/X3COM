@@ -296,6 +296,65 @@ if (process.argv[2] === "export") {
     catch (e) { console.error(`Erreur sur ${c.nom || c.boutique} :`, e.message); }
   }
   console.log("Terminé. Résultats dans le dossier", path.resolve("export"));
+} else if (process.argv[2] === "sync") {
+  // Synchronisation : node server.mjs sync [--interactif]
+  // Lit sync-config.json (à côté de ce fichier, jamais commité), met à jour les produits des sites. Pas de photos téléchargées.
+  const { versProduitSite } = await import("./transform.mjs");
+  const { syncSite } = await import("./site-sync.mjs");
+  const dir = path.dirname(fileURLToPath(import.meta.url));
+  const interactif = process.argv.includes("--interactif");
+  await fs.mkdir(path.join(dir, "logs"), { recursive: true });
+  const logFile = path.join(dir, "logs", "synchro.log");
+  const log = async (m) => { console.log(m); await fs.appendFile(logFile, `${m}\n`); };
+  await log(`\n=== Synchro ${new Date().toLocaleString("fr-FR")} ===`);
+
+  let config;
+  try { config = JSON.parse(await fs.readFile(path.join(dir, "sync-config.json"), "utf8")); }
+  catch { await log("sync-config.json introuvable : place-le dans le dossier mcp-fournisseurs."); process.exit(1); }
+
+  const connecter = async () => {
+    if (!(await loadSession()) || !accountId) {
+      if (!interactif) throw new Error("Session expirée");
+      await loginViaBrowser();
+    }
+    return extractItems(unwrap(await call(`/accounts/${accountId}/companies`)));
+  };
+  let liees;
+  try {
+    try { liees = await connecter(); }
+    catch (e) {
+      // session refusée par le serveur (fichier supprimé par call) : une nouvelle connexion si quelqu'un est là
+      if (!interactif || !/expir/i.test(e.message)) throw e;
+      loginToken = ""; accountId = "";
+      liees = await connecter();
+    }
+  } catch (e) {
+    await log(`⚠ Reconnexion nécessaire (code SMS) : double-clique sur SYNCHRO-MAINTENANT.bat. (${e.message})`);
+    process.exit(2);
+  }
+
+  let erreurs = 0;
+  for (const c of liees) {
+    const cid = String(c.companyId ?? c.id);
+    const site = config.sites?.[cid];
+    const nom = c.companyName || c.name || cid;
+    if (!site) { await log(`- ${nom} (${cid}) : pas de site configuré, ignoré.`); continue; }
+    try {
+      const bruts = [];
+      for (let page = 1; page <= 500; page++) {
+        const items = extractItems(await listGoods({ boutique: "c:" + cid, page, parPage: 100 }));
+        if (!items.length) break;
+        bruts.push(...items);
+        if (items.length < 100) break;
+      }
+      const vus = new Set();
+      const produits = bruts.map(versProduitSite).filter((p) => p && !vus.has(p.id) && vus.add(p.id));
+      const r = await syncSite(site, produits, log);
+      await log(`- ${site.nom || nom} : ${r.total} produits, ${r.nouveaux} nouveaux, ${r.prixModifies} prix modifiés, ${r.reactives} réactivés, ${r.masques} masqués.`);
+    } catch (e) { erreurs++; await log(`- ${nom} : ERREUR ${e.message}`); }
+  }
+  await log(erreurs ? `Terminé avec ${erreurs} erreur(s).` : "Terminé.");
+  process.exit(erreurs ? 1 : 0);
 } else {
   await server.connect(new StdioServerTransport());
 }

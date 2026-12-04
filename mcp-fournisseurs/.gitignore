@@ -1,4 +1,6 @@
-node_modules/
-export/
 .env
 .session.json
+export/
+logs/
+node_modules/
+sync-config.json

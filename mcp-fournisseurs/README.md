@@ -64,3 +64,16 @@ Aucun mot de passe dans la config : la connexion se fait dans le navigateur.
 
 Les photos appartiennent aux fournisseurs. Avant de les publier sur un site
 grand public, demande-leur l'autorisation (c'est courant pour un revendeur).
+
+## Synchronisation automatique des 3 sites
+
+Chaque nuit à 3 h (ou au démarrage du PC s'il était éteint), `SYNCHRO-NUIT.bat` :
+récupère les catalogues des fournisseurs (sans photos), recalcule les prix TTC
+(HT × `PRICE_COEF` 2 × TVA 1,2) et les catégories, puis met à jour la table `produits` de chaque site :
+nouveaux produits ajoutés, prix modifiés mis à jour, produits retirés masqués (`actif = false`).
+Garde-fou : si un fournisseur renvoie moins de la moitié du catalogue, rien n'est masqué.
+
+- Installation : placer `sync-config.json` (fourni séparément, jamais commité) dans ce dossier, puis `INSTALLER-SYNCHRO.bat`.
+- Lancer à la main / se reconnecter (code SMS) : `SYNCHRO-MAINTENANT.bat`.
+- Journal : `logs/synchro.log`.
+- Désinstaller : `schtasks /Delete /TN "Synchro Meubles" /F`.

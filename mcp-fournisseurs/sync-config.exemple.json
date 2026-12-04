@@ -1,0 +1,5 @@
+{
+  "sites": {
+    "<companyId microstore>": { "nom": "GDM", "url": "https://xxx-prod.lovable.cloud", "cle": "sb_publishable_...", "cleImport": "<clé dans la table import_cles du site>" }
+  }
+}
