@@ -14,6 +14,9 @@ La mise en production d'une stratégie est une décision humaine.
 - `python3 -m quantlab promote <run_id>` : gèle une candidate et démarre son forward test
 - `python3 -m quantlab forward` : met à jour les forward tests (données apparues après la promotion)
 - `python3 -m quantlab dashboard` : régénère `dashboard/index.html`
+- `python3 -m quantlab campaign` : toutes les stratégies sur 10 marchés + rapport de robustesse
+- `python3 -m quantlab run <nom> --params '{...}'` : valide des réglages figés, sans optimisation
+- `python3 -m quantlab paper start|tick|status|stop` : comptes de trading papier en temps réel
 
 Marchés : n'importe quelle paire Spot Binance (`BTCUSDT`, `ETHUSDT`, `SOLUSDT`, `BNBUSDT`…).
 Unités de temps : `15m`, `1h`, `4h`, `1d`. Les données viennent de `data-api.binance.vision` (public, sans clé).
@@ -35,7 +38,12 @@ directement sur TradingView.
    relance d'une même idée avec une grille de plus en plus fine jusqu'à ce qu'elle passe.
 4. **Forward test** : une candidate est promue avec `promote`, puis jugée après au moins 30 jours et
    5 trades sur des données qu'aucun backtest n'a vues. 99 % des stratégies échouent : c'est normal.
-5. **Frais réalistes** : 0,06 % de frais et 0,02 % de glissement par côté. Ne les retire pas.
+5. **Robustesse** : une idée ne compte que si elle passe sur au moins 2 marchés ET si ses réglages,
+   figés, tiennent en validation sur les autres marchés (`--params`). Un gain venu uniquement du
+   test final (une seule période de marché) ne prouve rien.
+6. **Tests multiples** : chaque essai supplémentaire augmente les chances d'un faux positif. Note le
+   nombre total de backtests dans le journal et ne présente jamais une stratégie sans ce chiffre.
+7. **Frais réalistes** : 0,06 % de frais et 0,02 % de glissement par côté. Ne les retire pas.
 
 ## Écrire une nouvelle stratégie
 

@@ -60,6 +60,33 @@ Les deux sont des serveurs MCP liés à ton compte. Le labo fonctionne sans eux.
 - **TradingView** : suis tradingview.com/mcp/docs (bêta, réservée aux offres payantes). Sert au
   forward test directement sur le graphique.
 
+## Trading papier en direct (le bot sans argent)
+
+Le bot papier se comporte comme un vrai bot. À chaque clôture de bougie, il recalcule le signal avec
+les réglages figés et simule un ordre au marché au prix de clôture, avec glissement et frais. Il
+tient son capital, ses positions et son historique, et un coupe-circuit l'arrête si le capital
+recule trop.
+
+```bash
+python3 -m quantlab paper start <run_id> --capital 10000 --size 1.0 --max-dd 0.25
+python3 -m quantlab paper run        # bot permanent : se réveille juste après chaque clôture (Ctrl+C pour arrêter)
+python3 -m quantlab paper tick       # ou un seul passage, à lancer par cron toutes les heures
+python3 -m quantlab paper status     # capital, position, trades, et écart avec le backtest sur la même période
+python3 -m quantlab paper stop <nom>
+```
+
+- **Démarrage** : le bot attend le prochain changement de signal au lieu d'entrer au milieu d'un
+  mouvement. Ajoute `--join` pour prendre tout de suite la position en cours.
+- **Bougies ratées** : si le bot était éteint, il rattrape les bougies manquées et marque ces ordres
+  `[rattrapage]`. En réel, ils auraient été passés plus tard, à un autre prix.
+- **Notifications** (facultatif) : définis `TELEGRAM_BOT_TOKEN` et `TELEGRAM_CHAT_ID`, ou
+  `PAPER_WEBHOOK_URL`, pour recevoir chaque ordre simulé.
+- **Rejeu** : `--replay-from 2026-06-01` démarre le bot dans le passé pour le vérifier.
+  Sur EMA cross BTC 4h, le bot rejoué donne +67,1 % contre +69,4 % pour le backtest, avec les mêmes trades.
+- Pour un bot qui tourne en continu, lance `paper run` sur une machine allumée en permanence
+  (un vieux PC, un Raspberry Pi, un petit serveur) ou programme `paper tick` toutes les heures avec cron :
+  `5 * * * * cd /chemin/quant-lab && python3 -m quantlab paper tick`
+
 ## Le protocole de validation
 
 1. **Optimisation** sur les 60 premiers % des données, sur une grille limitée (50 combinaisons au plus).
@@ -68,7 +95,9 @@ Les deux sont des serveurs MCP liés à ton compte. Le labo fonctionne sans eux.
 4. **Critères** (`GATES` dans `quantlab/lab.py`) : au moins 30 trades en entraînement et 10 hors
    échantillon, Sharpe d'au moins 0,5 en validation et 0,3 en test, rendement positif, drawdown
    inférieur à 35 %, pas d'effondrement du Sharpe entre entraînement et validation.
-5. **Forward test** : `python3 -m quantlab promote <run_id>` gèle les paramètres. La stratégie est
+5. **Réglages figés** : `run <stratégie> --params '{...}'` valide un jeu de réglages sans le
+   réoptimiser, pour vérifier qu'il tient sur d'autres marchés.
+6. **Forward test** : `python3 -m quantlab promote <run_id>` gèle les paramètres. La stratégie est
    ensuite mesurée uniquement sur les bougies apparues après cette date. Verdict après 30 jours et
    5 trades au minimum.
 
@@ -98,6 +127,7 @@ quant-lab/
 │   ├── backtest.py           moteur, frais, métriques, liste des trades
 │   ├── lab.py                walk-forward, critères, registre, forward test
 │   ├── pine.py               génération du Pine v6 avec alertes webhook
+│   ├── paper.py              bot de trading papier en temps réel
 │   ├── dashboard.py          mission control
 │   └── strategies/           une stratégie par fichier (+ _template.py)
 ├── results/                  registry.json, runs/*.json, journal.md

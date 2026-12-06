@@ -1,0 +1,51 @@
+{
+ "name": "rsi_reversion-ETHUSDT-1d",
+ "run_id": "rsi_reversion-ETHUSDT-1d-20261206221603",
+ "strategy": "rsi_reversion",
+ "symbol": "ETHUSDT",
+ "tf": "1d",
+ "params": {
+  "length": 2,
+  "oversold": 20,
+  "exit_level": 70,
+  "trend_len": 200,
+  "allow_short": 0
+ },
+ "costs": {
+  "fee": 0.0006,
+  "slippage": 0.0002
+ },
+ "run_status": "forward_testing",
+ "capital": 10000.0,
+ "size": 1.0,
+ "max_dd": 0.25,
+ "status": "active",
+ "created": "2026-12-06T22:17:24+00:00",
+ "replay": false,
+ "start_bar": "2026-12-05T00:00:00+00:00",
+ "last_bar": "2026-12-05T00:00:00+00:00",
+ "wait_for_signal": true,
+ "cash": 10000.0,
+ "qty": 0.0,
+ "side": 0,
+ "entry_price": null,
+ "entry_time": null,
+ "peak": 10000.0,
+ "equity": 10000.0,
+ "fees_paid": 0.0,
+ "fills": [],
+ "trades": [],
+ "equity_curve": [
+  [
+   1796428800,
+   10000.0
+  ]
+ ],
+ "log": [
+  {
+   "at": "2026-12-06T22:17:24+00:00",
+   "bar": null,
+   "msg": "Compte ouvert : 10000 USDT, 100% du capital par position, coupe-circuit à -25%"
+  }
+ ]
+}

@@ -15,7 +15,14 @@ def build() -> Path:
         r = json.loads(p.read_text())
         runs.append(r)
     runs.sort(key=lambda r: r["created"], reverse=True)
-    payload = json.dumps({"runs": runs, "gates": GATES, "splits": SPLITS}, ensure_ascii=False)
+    from . import paper
+    accounts = []
+    for acc in paper.all_accounts():
+        if acc.get("replay"):
+            continue
+        acc = dict(acc, report=paper.report(acc), log=acc["log"][-15:], fills=acc["fills"][-30:])
+        accounts.append(acc)
+    payload = json.dumps({"runs": runs, "gates": GATES, "splits": SPLITS, "paper": accounts}, ensure_ascii=False)
     payload = payload.replace("</", "<\\/")
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text(TEMPLATE.replace("__DATA__", payload), encoding="utf-8")
@@ -90,6 +97,12 @@ TEMPLATE = r"""<!DOCTYPE html>
   .copy { float: right; font: inherit; font-size: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 3px 8px; cursor: pointer; }
   #pane { max-height: 380px; overflow: auto; }
   .empty { padding: 40px; text-align: center; color: var(--muted); }
+  .paper { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .card h3 { font-size: 14px; margin: 0 0 2px; }
+  .card .big { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .card .log { font-size: 11px; color: var(--muted); max-height: 90px; overflow: auto; margin-top: 6px; }
+  .spark { width: 100%; height: 50px; display: block; margin: 6px 0; }
   .note { color: var(--muted); font-size: 12px; padding: 0 24px 24px; }
 </style>
 </head>
@@ -105,6 +118,10 @@ TEMPLATE = r"""<!DOCTYPE html>
     <div class="list"><table><thead><tr id="head"></tr></thead><tbody id="rows"></tbody></table></div>
   </div>
   <div class="panel"><div class="detail" id="detail"><div class="empty">Sélectionne une stratégie</div></div></div>
+</section>
+<section style="padding: 0 24px 16px">
+  <h2 style="font-size:17px;margin:8px 0 10px">Trading papier en direct</h2>
+  <div class="paper" id="paper"></div>
 </section>
 <p class="note">Résultats de backtest à but éducatif. Aucun résultat passé ne garantit un résultat futur. Les frais et le glissement sont inclus, mais le financement des positions short ne l'est pas.</p>
 <script>
@@ -228,7 +245,29 @@ function renderDetail() {
   document.querySelector('.tabs').onclick = e => { const t = e.target.dataset.t; if (t) { tab = t; renderDetail(); } };
 }
 
-renderTiles(); renderFilters(); renderRows();
+function renderPaper() {
+  const el = document.getElementById('paper');
+  const acc = DATA.paper || [];
+  if (!acc.length) { el.innerHTML = '<div class="empty">Aucun compte papier. <code>python3 -m quantlab paper start &lt;run_id&gt;</code></div>'; return; }
+  el.innerHTML = acc.map(a => {
+    const r = a.report, pos = { 1: 'LONG', '-1': 'SHORT', 0: 'à plat' }[a.side];
+    const eq = a.equity_curve; let spark = '';
+    if (eq.length > 1) {
+      const vs = eq.map(p => p[1]), lo = Math.min(...vs), hi = Math.max(...vs);
+      const pts = eq.map((p, i) => `${(i / (eq.length - 1) * 300).toFixed(1)},${(48 - (p[1] - lo) / (hi - lo || 1) * 44).toFixed(1)}`).join(' ');
+      spark = `<svg class="spark" viewBox="0 0 300 50" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="var(--accent)" stroke-width="1.5"/></svg>`;
+    } else spark = '<p class="sub">En attente de la prochaine bougie clôturée.</p>';
+    const log = a.log.slice().reverse().map(l => `<div>${(l.bar || l.at).slice(0, 16).replace('T', ' ')} · ${l.msg}</div>`).join('');
+    return `<div class="card"><h3>${a.strategy} <span class="badge ${a.status === 'active' ? 'forward_testing' : 'rejected'}">${a.status === 'active' ? 'actif' : 'arrêté'}</span></h3>
+      <div class="sub">${a.symbol} · ${a.tf} · depuis ${a.start_bar.slice(0, 16).replace('T', ' ')} · dernière bougie ${a.last_bar.slice(0, 16).replace('T', ' ')}</div>
+      <div class="big ${cls(r.return_pct)}">${a.equity.toFixed(2)} USDT <span style="font-size:13px">(${fmt(r.return_pct, 2, ' %')})</span></div>
+      ${spark}
+      <div class="sub">Position : <b>${pos}</b> · ${r.trades} trades · ${fmt(r.win_rate_pct, 0, ' %')} gagnants · DD ${fmt(r.max_dd_pct, 1, ' %')} · frais ${r.fees_paid} USDT${r.backtest_return_pct !== undefined && r.backtest_return_pct !== null ? ` · backtest même période ${fmt(r.backtest_return_pct, 2, ' %')}` : ''}</div>
+      <div class="log">${log}</div></div>`;
+  }).join('');
+}
+
+renderTiles(); renderFilters(); renderRows(); renderPaper();
 const first = latest.slice().sort((a, b) => (b.metrics?.validation?.sharpe ?? -99) - (a.metrics?.validation?.sharpe ?? -99))[0];
 if (first) { selected = first.id; renderRows(); renderDetail(); }
 </script>

@@ -1,0 +1,50 @@
+{
+ "name": "rsi_range_filter-ETHUSDT-4h",
+ "run_id": "rsi_range_filter-ETHUSDT-4h-20261206221535",
+ "strategy": "rsi_range_filter",
+ "symbol": "ETHUSDT",
+ "tf": "4h",
+ "params": {
+  "rsi_len": 5,
+  "band": 15,
+  "adx_max": 25,
+  "allow_short": 1
+ },
+ "costs": {
+  "fee": 0.0006,
+  "slippage": 0.0002
+ },
+ "run_status": "forward_testing",
+ "capital": 10000.0,
+ "size": 1.0,
+ "max_dd": 0.25,
+ "status": "active",
+ "created": "2026-12-06T22:17:17+00:00",
+ "replay": false,
+ "start_bar": "2026-12-06T16:00:00+00:00",
+ "last_bar": "2026-12-06T16:00:00+00:00",
+ "wait_for_signal": true,
+ "cash": 10000.0,
+ "qty": 0.0,
+ "side": 0,
+ "entry_price": null,
+ "entry_time": null,
+ "peak": 10000.0,
+ "equity": 10000.0,
+ "fees_paid": 0.0,
+ "fills": [],
+ "trades": [],
+ "equity_curve": [
+  [
+   1796572800,
+   10000.0
+  ]
+ ],
+ "log": [
+  {
+   "at": "2026-12-06T22:17:17+00:00",
+   "bar": null,
+   "msg": "Compte ouvert : 10000 USDT, 100% du capital par position, coupe-circuit à -25%"
+  }
+ ]
+}

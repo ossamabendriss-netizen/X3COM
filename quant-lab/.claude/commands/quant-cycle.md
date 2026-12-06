@@ -13,7 +13,7 @@ Exécute UN cycle de recherche en suivant CLAUDE.md.
 4. Lance-la sur 2 ou 3 marchés et unités de temps pertinents avec `--idea`.
 5. Si une candidate apparaît, relis son code à la recherche de biais (données futures, `shift`
    manquant) avant de la promouvoir avec `python3 -m quantlab promote <run_id>`.
-6. Lance `python3 -m quantlab forward` pour mettre à jour les forward tests en cours.
+6. Lance `python3 -m quantlab forward` puis `python3 -m quantlab paper tick` pour mettre à jour les forward tests et les comptes papier.
 7. Ajoute une entrée à `results/journal.md` : idée, source, résultats, enseignement, prochaine piste.
 8. Réponds en 3 lignes maximum : ce qui a été testé, les verdicts, la prochaine piste.
 $ARGUMENTS

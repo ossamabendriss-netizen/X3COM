@@ -82,7 +82,7 @@ def _downsample(eq: pd.Series, points: int = 500) -> list:
 
 
 def walk_forward(name: str, symbol: str = "BTCUSDT", tf: str = "1h", years: float = 3.0,
-                 costs: Costs | None = None, idea: str = "", refresh: bool = True) -> dict:
+                 costs: Costs | None = None, idea: str = "", refresh: bool = True, fixed: dict | None = None) -> dict:
     """Optimise sur l'entraînement, choisit sur la validation, juge sur le test final."""
     costs = costs or Costs()
     mod = strategies.get(name)
@@ -93,7 +93,8 @@ def walk_forward(name: str, symbol: str = "BTCUSDT", tf: str = "1h", years: floa
 
     # 1) Optimisation sur l'entraînement uniquement
     scored = []
-    for params in _grid(mod):
+    grid = [fixed] if fixed else _grid(mod)
+    for params in grid:
         target = compute_target(mod, df, params)
         tr = slice_metrics(df, target, *b["train"], costs, bpy)
         scored.append((_score(tr.metrics), params, target, tr))
@@ -117,6 +118,7 @@ def walk_forward(name: str, symbol: str = "BTCUSDT", tf: str = "1h", years: floa
         "splits": {k: [v[0].isoformat(), v[1].isoformat() if v[1] is not None else df.index[-1].isoformat()]
                    for k, v in b.items()},
         "status": "rejected",
+        "fixed_params": bool(fixed),
     }
 
     if best is None:

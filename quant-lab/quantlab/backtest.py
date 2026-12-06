@@ -36,7 +36,15 @@ def run(df: pd.DataFrame, target: pd.Series, costs: Costs, bars_per_year: float)
     opens = df["open"]
     bar_ret = (opens.shift(-1) / opens - 1).fillna(0)     # ouverture t -> ouverture t+1
     turnover = (held - held.shift(1).fillna(0)).abs()
-    strat_ret = held * bar_ret - turnover * costs.per_side
+    # Quantité fixe pendant un trade (comme TradingView et un vrai compte) : la valeur d'un short ne se
+    # recompose pas à chaque bougie. On suit donc le prix d'entrée de chaque segment de position.
+    segment = (held != held.shift(1)).cumsum()
+    entry = opens.groupby(segment).transform("first")
+    nxt = opens.shift(-1).fillna(opens)
+    m_start = 1 + held * (opens / entry - 1)
+    m_end = 1 + held * (nxt / entry - 1)
+    trade_ret = (m_end.clip(lower=0) / m_start.where(m_start > 0) - 1).fillna(-1 * (held != 0)).where(held != 0, 0)
+    strat_ret = trade_ret - turnover * costs.per_side
     equity = (1 + strat_ret).cumprod()
     trades = extract_trades(df, held, costs)
     return Result(metrics=compute_metrics(equity, strat_ret, trades, bars_per_year), equity=equity, trades=trades)

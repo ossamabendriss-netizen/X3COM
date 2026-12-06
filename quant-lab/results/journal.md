@@ -19,3 +19,28 @@ le haut de la fréquence est mangé par les frais.
 **Prochaines pistes** : tendance en 1d sur un panier (BTC, ETH, SOL, BNB) pour avoir plus de trades ;
 une stratégie de volatilité (cassure de compression des bandes de Keltner) ; un filtre de régime
 (tendance contre range, via l'ADX) appliqué au retour à la moyenne.
+
+## 2026-12-06 22:20 UTC : correction du moteur, mode papier, campagne multi-marchés
+
+**Bug corrigé** : le backtest recomposait les shorts à chaque bougie, ce qui gonflait leurs gains
+pendant les longues baisses. Ce sont le bot papier rejoué et la comparaison trade par trade qui l'ont
+révélé. Le moteur utilise maintenant une quantité fixe par trade, comme TradingView et un vrai compte.
+Tous les résultats précédents ont été effacés et recalculés.
+
+**Nouvelles idées** : `adx_trend` (Wilder), `keltner_squeeze` (TTM Squeeze, Carter),
+`rsi_range_filter` (Connors et Alvarez + ADX), `hour_seasonality` (Eross et al. 2019).
+
+**Campagne** : 13 stratégies sur 10 marchés (BTC et ETH en 1h ; BTC, ETH, SOL, BNB en 4h et en 1d),
+soit 122 runs et 2 252 backtests. 8 candidates, dont 1 seule stratégie sur plusieurs marchés : keltner_squeeze.
+
+**Contre-vérification de keltner_squeeze** : avec les réglages figés (20 / 2,0 / 5, shorts autorisés),
+elle est positive hors échantillon sur 7 marchés sur 8, mais échoue en validation sur tous les marchés.
+Le gain vient presque entièrement des derniers mois, une période de forte baisse. Elle dépend du
+régime de marché : elle n'est pas robuste.
+
+**Décision** : arrêt de la recherche sur ces données (risque de faux positifs avec 2 252 essais).
+Les 8 candidates passent en forward test, et 8 comptes papier en direct sont ouverts le 06/12 (10 000 USDT fictifs chacun).
+Critère de jugement : au moins 30 jours et 5 trades par compte.
+
+**Prochaines pistes** : attendre les données du forward test ; ajouter un filtre de régime
+(tendance ou range) à keltner_squeeze ; tester un portefeuille équipondéré des candidates.

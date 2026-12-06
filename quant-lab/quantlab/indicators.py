@@ -103,3 +103,16 @@ def hold_state(long_entry: pd.Series, long_exit: pd.Series,
             state = 0
         out[i] = state
     return pd.Series(out, index=long_entry.index)
+
+
+def dmi(df: pd.DataFrame, di_len: int, adx_len: int):
+    """ta.dmi : renvoie (+DI, -DI, ADX)."""
+    up = df["high"].diff()
+    down = -df["low"].diff()
+    plus_dm = up.where((up > down) & (up > 0), 0.0)
+    minus_dm = down.where((down > up) & (down > 0), 0.0)
+    tr = rma(true_range(df), di_len)
+    plus = 100 * rma(plus_dm, di_len) / tr
+    minus = 100 * rma(minus_dm, di_len) / tr
+    dx = 100 * (plus - minus).abs() / (plus + minus).replace(0, np.nan)
+    return plus, minus, rma(dx.fillna(0), adx_len)
