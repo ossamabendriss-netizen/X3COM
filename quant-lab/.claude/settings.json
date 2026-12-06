@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -m quantlab:*)",
+      "Bash(python -m quantlab:*)",
+      "Read(./**)",
+      "Edit(./quantlab/strategies/**)",
+      "Edit(./results/**)",
+      "Write(./quantlab/strategies/**)",
+      "Write(./results/**)",
+      "WebSearch",
+      "WebFetch"
+    ]
+  }
+}

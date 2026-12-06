@@ -1,0 +1,1238 @@
+{
+  "runs": {
+    "bollinger_reversion-BTCUSDT-1h-20261206220159": {
+      "strategy": "bollinger_reversion",
+      "symbol": "BTCUSDT",
+      "tf": "1h",
+      "created": "2026-12-06T22:01:59+00:00",
+      "status": "rejected",
+      "params": {
+        "length": 20,
+        "mult": 3.0,
+        "allow_short": 0
+      },
+      "validation": {
+        "return_pct": -11.69,
+        "cagr_pct": -18.72,
+        "sharpe": -0.97,
+        "sortino": -0.47,
+        "max_dd_pct": -16.64,
+        "trades": 37,
+        "win_rate_pct": 48.6,
+        "profit_factor": 0.65,
+        "avg_trade_pct": -0.316,
+        "exposure_pct": 13.3,
+        "bars": 5256
+      },
+      "test": {
+        "return_pct": -22.84,
+        "cagr_pct": -35.09,
+        "sharpe": -1.66,
+        "sortino": -0.7,
+        "max_dd_pct": -32.02,
+        "trades": 35,
+        "win_rate_pct": 60.0,
+        "profit_factor": 0.41,
+        "avg_trade_pct": -0.651,
+        "exposure_pct": 12.7,
+        "bars": 5256
+      },
+      "reasons": [
+        "Sharpe validation -0.97 < 0.5",
+        "rendement validation négatif (-11.69 %)",
+        "Sharpe test -1.66 < 0.3",
+        "rendement test négatif (-22.84 %)"
+      ],
+      "forward": null
+    },
+    "donchian_breakout-BTCUSDT-1h-20261206220159": {
+      "strategy": "donchian_breakout",
+      "symbol": "BTCUSDT",
+      "tf": "1h",
+      "created": "2026-12-06T22:01:59+00:00",
+      "status": "rejected",
+      "params": {
+        "entry_len": 55,
+        "exit_len": 50,
+        "allow_short": 0
+      },
+      "validation": {
+        "return_pct": -5.59,
+        "cagr_pct": -9.14,
+        "sharpe": -0.21,
+        "sortino": -0.2,
+        "max_dd_pct": -26.16,
+        "trades": 22,
+        "win_rate_pct": 40.9,
+        "profit_factor": 0.9,
+        "avg_trade_pct": -0.151,
+        "exposure_pct": 45.6,
+        "bars": 5256
+      },
+      "test": {
+        "return_pct": -18.93,
+        "cagr_pct": -29.51,
+        "sharpe": -1.36,
+        "sortino": -1.19,
+        "max_dd_pct": -27.66,
+        "trades": 26,
+        "win_rate_pct": 23.1,
+        "profit_factor": 0.69,
+        "avg_trade_pct": -0.658,
+        "exposure_pct": 40.1,
+        "bars": 5256
+      },
+      "reasons": [
+        "Sharpe validation -0.21 < 0.5",
+        "rendement validation négatif (-5.59 %)",
+        "Sharpe test -1.36 < 0.3",
+        "rendement test négatif (-18.93 %)",
+        "effondrement hors échantillon (Sharpe 0.85 -> -0.21) : surapprentissage probable"
+      ],
+      "forward": null
+    },
+    "ema_cross-BTCUSDT-1h-20261206220200": {
+      "strategy": "ema_cross",
+      "symbol": "BTCUSDT",
+      "tf": "1h",
+      "created": "2026-12-06T22:02:00+00:00",
+      "status": "rejected",
+      "params": {
+        "fast": 20,
+        "slow": 200,
+        "allow_short": 0
+      },
+      "validation": {
+        "return_pct": -19.34,
+        "cagr_pct": -30.11,
+        "sharpe": -1.23,
+        "sortino": -1.07,
+        "max_dd_pct": -36.33,
+        "trades": 27,
+        "win_rate_pct": 22.2,
+        "profit_factor": 0.52,
+        "avg_trade_pct": -0.772,
+        "exposure_pct": 41.7,
+        "bars": 5256
+      },
+      "test": {
+        "return_pct": -7.38,
+        "cagr_pct": -12.0,
+        "sharpe": -0.43,
+        "sortino": -0.39,
+        "max_dd_pct": -18.41,
+        "trades": 24,
+        "win_rate_pct": 20.8,
+        "profit_factor": 0.84,
+        "avg_trade_pct": -0.216,
+        "exposure_pct": 41.4,
+        "bars": 5256
+      },
+      "reasons": [
+        "Sharpe validation -1.23 < 0.5",
+        "rendement validation négatif (-19.34 %)",
+        "drawdown validation -36.33 % trop profond",
+        "Sharpe test -0.43 < 0.3",
+        "rendement test négatif (-7.38 %)",
+        "effondrement hors échantillon (Sharpe 1.22 -> -1.23) : surapprentissage probable"
+      ],
+      "forward": null
+    },
+    "macd_trend-BTCUSDT-1h-20261206220200": {
+      "strategy": "macd_trend",
+      "symbol": "BTCUSDT",
+      "tf": "1h",
+      "created": "2026-12-06T22:02:00+00:00",
+      "status": "rejected",
+      "params": {
+        "fast": 12,
+        "slow": 26,
+        "signal": 9,
+        "trend_len": 100,
+        "allow_short": 0
+      },
+      "validation": {
+        "return_pct": -16.16,
+        "cagr_pct": -25.46,
+        "sharpe": -1.16,
+        "sortino": -0.94,
+        "max_dd_pct": -32.05,
+        "trades": 124,
+        "win_rate_pct": 31.5,
+        "profit_factor": 0.79,
+        "avg_trade_pct": -0.142,
+        "exposure_pct": 29.5,
+        "bars": 5256
+      },
+      "test": {
+        "return_pct": -14.52,
+        "cagr_pct": -23.01,
+        "sharpe": -1.22,
+        "sortino": -1.02,
+        "max_dd_pct": -19.07,
+        "trades": 124,
+        "win_rate_pct": 29.8,
+        "profit_factor": 0.78,
+        "avg_trade_pct": -0.116,
+        "exposure_pct": 28.8,
+        "bars": 5256
+      },
+      "reasons": [
+        "Sharpe validation -1.16 < 0.5",
+        "rendement validation négatif (-16.16 %)",
+        "Sharpe test -1.22 < 0.3",
+        "rendement test négatif (-14.52 %)"
+      ],
+      "forward": null
+    },
+    "rsi_reversion-BTCUSDT-1h-20261206220201": {
+      "strategy": "rsi_reversion",
+      "symbol": "BTCUSDT",
+      "tf": "1h",
+      "created": "2026-12-06T22:02:01+00:00",
+      "status": "rejected",
+      "params": {
+        "length": 14,
+        "oversold": 30,
+        "exit_level": 60,
+        "trend_len": 0,
+        "allow_short": 0
+      },
+      "validation": {
+        "return_pct": -18.06,
+        "cagr_pct": -28.25,
+        "sharpe": -0.94,
+        "sortino": -0.7,
+        "max_dd_pct": -26.46,
+        "trades": 32,
+        "win_rate_pct": 53.1,
+        "profit_factor": 0.62,
+        "avg_trade_pct": -0.571,
+        "exposure_pct": 33.3,
+        "bars": 5256
+      },
+      "test": {
+        "return_pct": -34.07,
+        "cagr_pct": -50.05,
+        "sharpe": -1.88,
+        "sortino": -1.38,
+        "max_dd_pct": -42.42,
+        "trades": 35,
+        "win_rate_pct": 60.0,
+        "profit_factor": 0.43,
+        "avg_trade_pct": -1.045,
+        "exposure_pct": 39.1,
+        "bars": 5256
+      },
+      "reasons": [
+        "Sharpe validation -0.94 < 0.5",
+        "rendement validation négatif (-18.06 %)",
+        "Sharpe test -1.88 < 0.3",
+        "rendement test négatif (-34.07 %)",
+        "drawdown test -42.42 % trop profond",
+        "effondrement hors échantillon (Sharpe 0.59 -> -0.94) : surapprentissage probable"
+      ],
+      "forward": null
+    },
+    "supertrend_follow-BTCUSDT-1h-20261206220203": {
+      "strategy": "supertrend_follow",
+      "symbol": "BTCUSDT",
+      "tf": "1h",
+      "created": "2026-12-06T22:02:03+00:00",
+      "status": "rejected",
+      "params": {
+        "factor": 4.0,
+        "atr_len": 21,
+        "allow_short": 0
+      },
+      "validation": {
+        "return_pct": -19.4,
+        "cagr_pct": -30.19,
+        "sharpe": -1.0,
+        "sortino": -0.98,
+        "max_dd_pct": -34.99,
+        "trades": 43,
+        "win_rate_pct": 32.6,
+        "profit_factor": 0.65,
+        "avg_trade_pct": -0.476,
+        "exposure_pct": 49.2,
+        "bars": 5256
+      },
+      "test": {
+        "return_pct": -19.45,
+        "cagr_pct": -30.27,
+        "sharpe": -1.24,
+        "sortino": -1.09,
+        "max_dd_pct": -23.41,
+        "trades": 44,
+        "win_rate_pct": 25.0,
+        "profit_factor": 0.68,
+        "avg_trade_pct": -0.418,
+        "exposure_pct": 42.3,
+        "bars": 5256
+      },
+      "reasons": [
+        "Sharpe validation -1.0 < 0.5",
+        "rendement validation négatif (-19.4 %)",
+        "Sharpe test -1.24 < 0.3",
+        "rendement test négatif (-19.45 %)",
+        "effondrement hors échantillon (Sharpe 0.22 -> -1.0) : surapprentissage probable"
+      ],
+      "forward": null
+    },
+    "bollinger_reversion-BTCUSDT-4h-20261206220223": {
+      "strategy": "bollinger_reversion",
+      "symbol": "BTCUSDT",
+      "tf": "4h",
+      "created": "2026-12-06T22:02:23+00:00",
+      "status": "rejected",
+      "params": {
+        "length": 50,
+        "mult": 3.0,
+        "allow_short": 1
+      },
+      "validation": {
+        "return_pct": -0.6,
+        "cagr_pct": -1.0,
+        "sharpe": 0.11,
+        "sortino": 0.07,
+        "max_dd_pct": -26.05,
+        "trades": 12,
+        "win_rate_pct": 66.7,
+        "profit_factor": 1.08,
+        "avg_trade_pct": 0.197,
+        "exposure_pct": 32.3,
+        "bars": 1314
+      },
+      "test": {
+        "return_pct": -31.99,
+        "cagr_pct": -47.41,
+        "sharpe": -2.06,
+        "sortino": -1.23,
+        "max_dd_pct": -38.77,
+        "trades": 8,
+        "win_rate_pct": 62.5,
+        "profit_factor": 0.43,
+        "avg_trade_pct": -2.242,
+        "exposure_pct": 28.6,
+        "bars": 1314
+      },
+      "reasons": [
+        "Sharpe validation 0.11 < 0.5",
+        "rendement validation négatif (-0.6 %)",
+        "trop peu de trades en test (8)",
+        "Sharpe test -2.06 < 0.3",
+        "rendement test négatif (-31.99 %)",
+        "drawdown test -38.77 % trop profond",
+        "effondrement hors échantillon (Sharpe 1.29 -> 0.11) : surapprentissage probable"
+      ],
+      "forward": null
+    },
+    "donchian_breakout-BTCUSDT-4h-20261206220223": {
+      "strategy": "donchian_breakout",
+      "symbol": "BTCUSDT",
+      "tf": "4h",
+      "created": "2026-12-06T22:02:23+00:00",
+      "status": "rejected",
+      "params": {
+        "entry_len": 55,
+        "exit_len": 50,
+        "allow_short": 1
+      },
+      "validation": {
+        "return_pct": 26.35,
+        "cagr_pct": 47.67,
+        "sharpe": 1.1,
+        "sortino": 1.68,
+        "max_dd_pct": -19.65,
+        "trades": 9,
+        "win_rate_pct": 22.2,
+        "profit_factor": 1.8,
+        "avg_trade_pct": 1.823,
+        "exposure_pct": 96.9,
+        "bars": 1314
+      },
+      "test": {
+        "return_pct": 63.22,
+        "cagr_pct": 126.27,
+        "sharpe": 2.11,
+        "sortino": 2.99,
+        "max_dd_pct": -24.81,
+        "trades": 10,
+        "win_rate_pct": 50.0,
+        "profit_factor": 1.14,
+        "avg_trade_pct": 0.386,
+        "exposure_pct": 92.9,
+        "bars": 1314
+      },
+      "reasons": [
+        "trop peu de trades en validation (9)"
+      ],
+      "forward": null
+    },
+    "ema_cross-BTCUSDT-4h-20261206220223": {
+      "strategy": "ema_cross",
+      "symbol": "BTCUSDT",
+      "tf": "4h",
+      "created": "2026-12-06T22:02:23+00:00",
+      "status": "rejected",
+      "params": {
+        "fast": 20,
+        "slow": 200,
+        "allow_short": 1
+      },
+      "validation": {
+        "return_pct": 19.51,
+        "cagr_pct": 34.59,
+        "sharpe": 0.88,
+        "sortino": 1.3,
+        "max_dd_pct": -19.93,
+        "trades": 9,
+        "win_rate_pct": 22.2,
+        "profit_factor": 1.71,
+        "avg_trade_pct": 1.711,
+        "exposure_pct": 99.8,
+        "bars": 1314
+      },
+      "test": {
+        "return_pct": 100.41,
+        "cagr_pct": 218.58,
+        "sharpe": 2.84,
+        "sortino": 4.5,
+        "max_dd_pct": -22.55,
+        "trades": 13,
+        "win_rate_pct": 15.4,
+        "profit_factor": 2.2,
+        "avg_trade_pct": 1.805,
+        "exposure_pct": 99.8,
+        "bars": 1314
+      },
+      "reasons": [
+        "trop peu de trades en validation (9)"
+      ],
+      "forward": null
+    },
+    "macd_trend-BTCUSDT-4h-20261206220224": {
+      "strategy": "macd_trend",
+      "symbol": "BTCUSDT",
+      "tf": "4h",
+      "created": "2026-12-06T22:02:24+00:00",
+      "status": "rejected",
+      "params": {
+        "fast": 12,
+        "slow": 50,
+        "signal": 9,
+        "trend_len": 200,
+        "allow_short": 0
+      },
+      "validation": {
+        "return_pct": 5.46,
+        "cagr_pct": 9.27,
+        "sharpe": 0.62,
+        "sortino": 0.47,
+        "max_dd_pct": -8.84,
+        "trades": 16,
+        "win_rate_pct": 50.0,
+        "profit_factor": 1.27,
+        "avg_trade_pct": 0.276,
+        "exposure_pct": 20.3,
+        "bars": 1314
+      },
+      "test": {
+        "return_pct": -9.07,
+        "cagr_pct": -14.66,
+        "sharpe": -0.66,
+        "sortino": -0.48,
+        "max_dd_pct": -20.01,
+        "trades": 29,
+        "win_rate_pct": 24.1,
+        "profit_factor": 0.83,
+        "avg_trade_pct": -0.238,
+        "exposure_pct": 27.7,
+        "bars": 1314
+      },
+      "reasons": [
+        "Sharpe test -0.66 < 0.3",
+        "rendement test négatif (-9.07 %)"
+      ],
+      "forward": null
+    },
+    "rsi_reversion-BTCUSDT-4h-20261206220224": {
+      "strategy": "rsi_reversion",
+      "symbol": "BTCUSDT",
+      "tf": "4h",
+      "created": "2026-12-06T22:02:24+00:00",
+      "status": "rejected",
+      "params": {
+        "length": 7,
+        "oversold": 20,
+        "exit_level": 50,
+        "trend_len": 0,
+        "allow_short": 0
+      },
+      "validation": {
+        "return_pct": 1.01,
+        "cagr_pct": 1.69,
+        "sharpe": 0.18,
+        "sortino": 0.09,
+        "max_dd_pct": -19.52,
+        "trades": 15,
+        "win_rate_pct": 66.7,
+        "profit_factor": 1.11,
+        "avg_trade_pct": 0.109,
+        "exposure_pct": 15.4,
+        "bars": 1314
+      },
+      "test": {
+        "return_pct": -32.29,
+        "cagr_pct": -47.79,
+        "sharpe": -2.32,
+        "sortino": -0.95,
+        "max_dd_pct": -39.22,
+        "trades": 11,
+        "win_rate_pct": 54.5,
+        "profit_factor": 0.14,
+        "avg_trade_pct": -3.248,
+        "exposure_pct": 13.5,
+        "bars": 1314
+      },
+      "reasons": [
+        "Sharpe validation 0.18 < 0.5",
+        "Sharpe test -2.32 < 0.3",
+        "rendement test négatif (-32.29 %)",
+        "drawdown test -39.22 % trop profond"
+      ],
+      "forward": null
+    },
+    "supertrend_follow-BTCUSDT-4h-20261206220225": {
+      "strategy": "supertrend_follow",
+      "symbol": "BTCUSDT",
+      "tf": "4h",
+      "created": "2026-12-06T22:02:25+00:00",
+      "status": "rejected",
+      "params": {
+        "factor": 3.0,
+        "atr_len": 21,
+        "allow_short": 0
+      },
+      "validation": {
+        "return_pct": -17.55,
+        "cagr_pct": -27.51,
+        "sharpe": -0.87,
+        "sortino": -0.87,
+        "max_dd_pct": -33.0,
+        "trades": 16,
+        "win_rate_pct": 43.8,
+        "profit_factor": 0.53,
+        "avg_trade_pct": -1.104,
+        "exposure_pct": 52.8,
+        "bars": 1314
+      },
+      "test": {
+        "return_pct": -15.92,
+        "cagr_pct": -25.1,
+        "sharpe": -1.17,
+        "sortino": -1.02,
+        "max_dd_pct": -22.87,
+        "trades": 17,
+        "win_rate_pct": 23.5,
+        "profit_factor": 0.61,
+        "avg_trade_pct": -0.877,
+        "exposure_pct": 37.0,
+        "bars": 1314
+      },
+      "reasons": [
+        "Sharpe validation -0.87 < 0.5",
+        "rendement validation négatif (-17.55 %)",
+        "Sharpe test -1.17 < 0.3",
+        "rendement test négatif (-15.92 %)",
+        "effondrement hors échantillon (Sharpe 1.13 -> -0.87) : surapprentissage probable"
+      ],
+      "forward": null
+    },
+    "bollinger_reversion-ETHUSDT-4h-20261206220237": {
+      "strategy": "bollinger_reversion",
+      "symbol": "ETHUSDT",
+      "tf": "4h",
+      "created": "2026-12-06T22:02:37+00:00",
+      "status": "rejected",
+      "params": {
+        "length": 20,
+        "mult": 3.0,
+        "allow_short": 1
+      },
+      "validation": {
+        "return_pct": 12.52,
+        "cagr_pct": 21.73,
+        "sharpe": 0.8,
+        "sortino": 0.49,
+        "max_dd_pct": -13.85,
+        "trades": 18,
+        "win_rate_pct": 66.7,
+        "profit_factor": 1.57,
+        "avg_trade_pct": 0.785,
+        "exposure_pct": 21.5,
+        "bars": 1314
+      },
+      "test": {
+        "return_pct": -33.57,
+        "cagr_pct": -49.42,
+        "sharpe": -1.51,
+        "sortino": -0.91,
+        "max_dd_pct": -43.65,
+        "trades": 20,
+        "win_rate_pct": 65.0,
+        "profit_factor": 0.49,
+        "avg_trade_pct": -1.661,
+        "exposure_pct": 30.4,
+        "bars": 1314
+      },
+      "reasons": [
+        "Sharpe test -1.51 < 0.3",
+        "rendement test négatif (-33.57 %)",
+        "drawdown test -43.65 % trop profond"
+      ],
+      "forward": null
+    },
+    "donchian_breakout-ETHUSDT-4h-20261206220237": {
+      "strategy": "donchian_breakout",
+      "symbol": "ETHUSDT",
+      "tf": "4h",
+      "created": "2026-12-06T22:02:37+00:00",
+      "status": "rejected",
+      "params": {
+        "entry_len": 100,
+        "exit_len": 10,
+        "allow_short": 1
+      },
+      "validation": {
+        "return_pct": -10.0,
+        "cagr_pct": -16.1,
+        "sharpe": -0.24,
+        "sortino": -0.21,
+        "max_dd_pct": -30.21,
+        "trades": 16,
+        "win_rate_pct": 43.8,
+        "profit_factor": 0.85,
+        "avg_trade_pct": -0.421,
+        "exposure_pct": 32.2,
+        "bars": 1314
+      },
+      "test": {
+        "return_pct": 61.74,
+        "cagr_pct": 122.85,
+        "sharpe": 2.29,
+        "sortino": 2.28,
+        "max_dd_pct": -17.3,
+        "trades": 10,
+        "win_rate_pct": 40.0,
+        "profit_factor": 4.02,
+        "avg_trade_pct": 4.511,
+        "exposure_pct": 34.9,
+        "bars": 1314
+      },
+      "reasons": [
+        "Sharpe validation -0.24 < 0.5",
+        "rendement validation négatif (-10.0 %)",
+        "effondrement hors échantillon (Sharpe 0.47 -> -0.24) : surapprentissage probable"
+      ],
+      "forward": null
+    },
+    "ema_cross-ETHUSDT-4h-20261206220237": {
+      "strategy": "ema_cross",
+      "symbol": "ETHUSDT",
+      "tf": "4h",
+      "created": "2026-12-06T22:02:37+00:00",
+      "status": "rejected",
+      "params": {
+        "fast": 10,
+        "slow": 200,
+        "allow_short": 1
+      },
+      "validation": {
+        "return_pct": -17.02,
+        "cagr_pct": -26.73,
+        "sharpe": -0.14,
+        "sortino": -0.2,
+        "max_dd_pct": -40.39,
+        "trades": 15,
+        "win_rate_pct": 13.3,
+        "profit_factor": 0.81,
+        "avg_trade_pct": -0.707,
+        "exposure_pct": 99.8,
+        "bars": 1314
+      },
+      "test": {
+        "return_pct": 146.55,
+        "cagr_pct": 349.96,
+        "sharpe": 2.98,
+        "sortino": 4.45,
+        "max_dd_pct": -18.97,
+        "trades": 3,
+        "win_rate_pct": 66.7,
+        "profit_factor": 20.31,
+        "avg_trade_pct": 17.587,
+        "exposure_pct": 99.8,
+        "bars": 1314
+      },
+      "reasons": [
+        "Sharpe validation -0.14 < 0.5",
+        "rendement validation négatif (-17.02 %)",
+        "drawdown validation -40.39 % trop profond",
+        "trop peu de trades en test (3)",
+        "effondrement hors échantillon (Sharpe 0.99 -> -0.14) : surapprentissage probable"
+      ],
+      "forward": null
+    },
+    "macd_trend-ETHUSDT-4h-20261206220238": {
+      "strategy": "macd_trend",
+      "symbol": "ETHUSDT",
+      "tf": "4h",
+      "created": "2026-12-06T22:02:38+00:00",
+      "status": "rejected",
+      "params": {
+        "fast": 8,
+        "slow": 50,
+        "signal": 9,
+        "trend_len": 200,
+        "allow_short": 0
+      },
+      "validation": {
+        "return_pct": -17.17,
+        "cagr_pct": -26.95,
+        "sharpe": -1.29,
+        "sortino": -0.72,
+        "max_dd_pct": -23.78,
+        "trades": 23,
+        "win_rate_pct": 17.4,
+        "profit_factor": 0.55,
+        "avg_trade_pct": -0.81,
+        "exposure_pct": 19.3,
+        "bars": 1314
+      },
+      "test": {
+        "return_pct": 5.16,
+        "cagr_pct": 8.74,
+        "sharpe": 0.45,
+        "sortino": 0.33,
+        "max_dd_pct": -18.19,
+        "trades": 29,
+        "win_rate_pct": 31.0,
+        "profit_factor": 1.25,
+        "avg_trade_pct": 0.331,
+        "exposure_pct": 25.6,
+        "bars": 1314
+      },
+      "reasons": [
+        "Sharpe validation -1.29 < 0.5",
+        "rendement validation négatif (-17.17 %)",
+        "effondrement hors échantillon (Sharpe 1.57 -> -1.29) : surapprentissage probable"
+      ],
+      "forward": null
+    },
+    "rsi_reversion-ETHUSDT-4h-20261206220238": {
+      "strategy": "rsi_reversion",
+      "symbol": "ETHUSDT",
+      "tf": "4h",
+      "created": "2026-12-06T22:02:38+00:00",
+      "status": "rejected",
+      "params": {
+        "length": 7,
+        "oversold": 20,
+        "exit_level": 70,
+        "trend_len": 0,
+        "allow_short": 0
+      },
+      "validation": {
+        "return_pct": -0.93,
+        "cagr_pct": -1.54,
+        "sharpe": 0.18,
+        "sortino": 0.13,
+        "max_dd_pct": -37.88,
+        "trades": 11,
+        "win_rate_pct": 54.5,
+        "profit_factor": 1.15,
+        "avg_trade_pct": 0.532,
+        "exposure_pct": 29.8,
+        "bars": 1314
+      },
+      "test": {
+        "return_pct": -37.9,
+        "cagr_pct": -54.8,
+        "sharpe": -1.98,
+        "sortino": -1.28,
+        "max_dd_pct": -45.24,
+        "trades": 6,
+        "win_rate_pct": 33.3,
+        "profit_factor": 0.19,
+        "avg_trade_pct": -6.01,
+        "exposure_pct": 32.0,
+        "bars": 1314
+      },
+      "reasons": [
+        "Sharpe validation 0.18 < 0.5",
+        "rendement validation négatif (-0.93 %)",
+        "drawdown validation -37.88 % trop profond",
+        "trop peu de trades en test (6)",
+        "Sharpe test -1.98 < 0.3",
+        "rendement test négatif (-37.9 %)",
+        "drawdown test -45.24 % trop profond"
+      ],
+      "forward": null
+    },
+    "supertrend_follow-ETHUSDT-4h-20261206220238": {
+      "strategy": "supertrend_follow",
+      "symbol": "ETHUSDT",
+      "tf": "4h",
+      "created": "2026-12-06T22:02:38+00:00",
+      "status": "rejected",
+      "params": {
+        "factor": 3.0,
+        "atr_len": 14,
+        "allow_short": 1
+      },
+      "validation": {
+        "return_pct": -25.33,
+        "cagr_pct": -38.55,
+        "sharpe": -0.41,
+        "sortino": -0.58,
+        "max_dd_pct": -42.59,
+        "trades": 34,
+        "win_rate_pct": 35.3,
+        "profit_factor": 0.85,
+        "avg_trade_pct": -0.436,
+        "exposure_pct": 99.8,
+        "bars": 1314
+      },
+      "test": {
+        "return_pct": -5.65,
+        "cagr_pct": -9.25,
+        "sharpe": 0.1,
+        "sortino": 0.15,
+        "max_dd_pct": -37.96,
+        "trades": 32,
+        "win_rate_pct": 28.1,
+        "profit_factor": 0.93,
+        "avg_trade_pct": -0.199,
+        "exposure_pct": 99.8,
+        "bars": 1314
+      },
+      "reasons": [
+        "Sharpe validation -0.41 < 0.5",
+        "rendement validation négatif (-25.33 %)",
+        "drawdown validation -42.59 % trop profond",
+        "Sharpe test 0.1 < 0.3",
+        "rendement test négatif (-5.65 %)",
+        "drawdown test -37.96 % trop profond",
+        "effondrement hors échantillon (Sharpe 0.8 -> -0.41) : surapprentissage probable"
+      ],
+      "forward": null
+    },
+    "bollinger_reversion-SOLUSDT-4h-20261206220247": {
+      "strategy": "bollinger_reversion",
+      "symbol": "SOLUSDT",
+      "tf": "4h",
+      "created": "2026-12-06T22:02:47+00:00",
+      "status": "rejected",
+      "params": {
+        "length": 20,
+        "mult": 2.0,
+        "allow_short": 1
+      },
+      "validation": {
+        "return_pct": 88.77,
+        "cagr_pct": 188.32,
+        "sharpe": 2.24,
+        "sortino": 2.12,
+        "max_dd_pct": -44.98,
+        "trades": 55,
+        "win_rate_pct": 78.2,
+        "profit_factor": 2.09,
+        "avg_trade_pct": 1.332,
+        "exposure_pct": 57.2,
+        "bars": 1314
+      },
+      "test": {
+        "return_pct": -40.6,
+        "cagr_pct": -58.02,
+        "sharpe": -1.53,
+        "sortino": -1.52,
+        "max_dd_pct": -48.66,
+        "trades": 47,
+        "win_rate_pct": 68.1,
+        "profit_factor": 0.62,
+        "avg_trade_pct": -0.994,
+        "exposure_pct": 59.4,
+        "bars": 1314
+      },
+      "reasons": [
+        "drawdown validation -44.98 % trop profond",
+        "Sharpe test -1.53 < 0.3",
+        "rendement test négatif (-40.6 %)",
+        "drawdown test -48.66 % trop profond"
+      ],
+      "forward": null
+    },
+    "donchian_breakout-SOLUSDT-4h-20261206220247": {
+      "strategy": "donchian_breakout",
+      "symbol": "SOLUSDT",
+      "tf": "4h",
+      "created": "2026-12-06T22:02:47+00:00",
+      "status": "rejected",
+      "params": {
+        "entry_len": 100,
+        "exit_len": 20,
+        "allow_short": 1
+      },
+      "validation": {
+        "return_pct": -11.19,
+        "cagr_pct": -17.94,
+        "sharpe": -0.14,
+        "sortino": -0.15,
+        "max_dd_pct": -34.28,
+        "trades": 12,
+        "win_rate_pct": 50.0,
+        "profit_factor": 0.98,
+        "avg_trade_pct": -0.049,
+        "exposure_pct": 45.6,
+        "bars": 1314
+      },
+      "test": {
+        "return_pct": 73.01,
+        "cagr_pct": 149.35,
+        "sharpe": 2.17,
+        "sortino": 2.42,
+        "max_dd_pct": -19.14,
+        "trades": 9,
+        "win_rate_pct": 77.8,
+        "profit_factor": 18.6,
+        "avg_trade_pct": 6.689,
+        "exposure_pct": 54.4,
+        "bars": 1314
+      },
+      "reasons": [
+        "Sharpe validation -0.14 < 0.5",
+        "rendement validation négatif (-11.19 %)",
+        "trop peu de trades en test (9)"
+      ],
+      "forward": null
+    },
+    "ema_cross-SOLUSDT-4h-20261206220247": {
+      "strategy": "ema_cross",
+      "symbol": "SOLUSDT",
+      "tf": "4h",
+      "created": "2026-12-06T22:02:47+00:00",
+      "status": "rejected",
+      "params": {
+        "fast": 10,
+        "slow": 150,
+        "allow_short": 1
+      },
+      "validation": {
+        "return_pct": -9.0,
+        "cagr_pct": -14.55,
+        "sharpe": 0.15,
+        "sortino": 0.23,
+        "max_dd_pct": -52.89,
+        "trades": 18,
+        "win_rate_pct": 22.2,
+        "profit_factor": 1.1,
+        "avg_trade_pct": 0.348,
+        "exposure_pct": 99.5,
+        "bars": 1314
+      },
+      "test": {
+        "return_pct": 98.72,
+        "cagr_pct": 214.11,
+        "sharpe": 2.19,
+        "sortino": 3.31,
+        "max_dd_pct": -36.02,
+        "trades": 16,
+        "win_rate_pct": 25.0,
+        "profit_factor": 2.06,
+        "avg_trade_pct": 1.816,
+        "exposure_pct": 99.3,
+        "bars": 1314
+      },
+      "reasons": [
+        "Sharpe validation 0.15 < 0.5",
+        "rendement validation négatif (-9.0 %)",
+        "drawdown validation -52.89 % trop profond",
+        "drawdown test -36.02 % trop profond"
+      ],
+      "forward": null
+    },
+    "macd_trend-SOLUSDT-4h-20261206220248": {
+      "strategy": "macd_trend",
+      "symbol": "SOLUSDT",
+      "tf": "4h",
+      "created": "2026-12-06T22:02:48+00:00",
+      "status": "rejected",
+      "params": {
+        "fast": 12,
+        "slow": 50,
+        "signal": 9,
+        "trend_len": 200,
+        "allow_short": 0
+      },
+      "validation": {
+        "return_pct": -15.42,
+        "cagr_pct": -24.36,
+        "sharpe": -1.24,
+        "sortino": -0.75,
+        "max_dd_pct": -21.5,
+        "trades": 14,
+        "win_rate_pct": 28.6,
+        "profit_factor": 0.41,
+        "avg_trade_pct": -1.146,
+        "exposure_pct": 15.5,
+        "bars": 1314
+      },
+      "test": {
+        "return_pct": 16.87,
+        "cagr_pct": 29.68,
+        "sharpe": 1.08,
+        "sortino": 1.01,
+        "max_dd_pct": -14.44,
+        "trades": 23,
+        "win_rate_pct": 39.1,
+        "profit_factor": 1.52,
+        "avg_trade_pct": 0.873,
+        "exposure_pct": 24.4,
+        "bars": 1314
+      },
+      "reasons": [
+        "Sharpe validation -1.24 < 0.5",
+        "rendement validation négatif (-15.42 %)",
+        "effondrement hors échantillon (Sharpe 0.8 -> -1.24) : surapprentissage probable"
+      ],
+      "forward": null
+    },
+    "rsi_reversion-SOLUSDT-4h-20261206220248": {
+      "strategy": "rsi_reversion",
+      "symbol": "SOLUSDT",
+      "tf": "4h",
+      "created": "2026-12-06T22:02:48+00:00",
+      "status": "rejected",
+      "params": {
+        "length": 7,
+        "oversold": 30,
+        "exit_level": 50,
+        "trend_len": 0,
+        "allow_short": 0
+      },
+      "validation": {
+        "return_pct": -5.95,
+        "cagr_pct": -9.72,
+        "sharpe": 0.02,
+        "sortino": 0.01,
+        "max_dd_pct": -35.87,
+        "trades": 38,
+        "win_rate_pct": 71.1,
+        "profit_factor": 0.98,
+        "avg_trade_pct": -0.039,
+        "exposure_pct": 32.5,
+        "bars": 1314
+      },
+      "test": {
+        "return_pct": -29.62,
+        "cagr_pct": -44.31,
+        "sharpe": -1.43,
+        "sortino": -1.01,
+        "max_dd_pct": -38.37,
+        "trades": 32,
+        "win_rate_pct": 62.5,
+        "profit_factor": 0.49,
+        "avg_trade_pct": -0.97,
+        "exposure_pct": 31.4,
+        "bars": 1314
+      },
+      "reasons": [
+        "Sharpe validation 0.02 < 0.5",
+        "rendement validation négatif (-5.95 %)",
+        "drawdown validation -35.87 % trop profond",
+        "Sharpe test -1.43 < 0.3",
+        "rendement test négatif (-29.62 %)",
+        "drawdown test -38.37 % trop profond",
+        "effondrement hors échantillon (Sharpe 0.89 -> 0.02) : surapprentissage probable"
+      ],
+      "forward": null
+    },
+    "supertrend_follow-SOLUSDT-4h-20261206220248": {
+      "strategy": "supertrend_follow",
+      "symbol": "SOLUSDT",
+      "tf": "4h",
+      "created": "2026-12-06T22:02:48+00:00",
+      "status": "rejected",
+      "params": {
+        "factor": 4.0,
+        "atr_len": 14,
+        "allow_short": 1
+      },
+      "validation": {
+        "return_pct": -47.49,
+        "cagr_pct": -65.83,
+        "sharpe": -1.11,
+        "sortino": -1.65,
+        "max_dd_pct": -55.5,
+        "trades": 22,
+        "win_rate_pct": 27.3,
+        "profit_factor": 0.57,
+        "avg_trade_pct": -2.181,
+        "exposure_pct": 99.5,
+        "bars": 1314
+      },
+      "test": {
+        "return_pct": 78.3,
+        "cagr_pct": 162.18,
+        "sharpe": 1.89,
+        "sortino": 2.77,
+        "max_dd_pct": -30.56,
+        "trades": 14,
+        "win_rate_pct": 42.9,
+        "profit_factor": 2.31,
+        "avg_trade_pct": 4.15,
+        "exposure_pct": 99.3,
+        "bars": 1314
+      },
+      "reasons": [
+        "Sharpe validation -1.11 < 0.5",
+        "rendement validation négatif (-47.49 %)",
+        "drawdown validation -55.5 % trop profond",
+        "effondrement hors échantillon (Sharpe 1.04 -> -1.11) : surapprentissage probable"
+      ],
+      "forward": null
+    },
+    "ts_momentum-BTCUSDT-4h-20261206220343": {
+      "strategy": "ts_momentum",
+      "symbol": "BTCUSDT",
+      "tf": "4h",
+      "created": "2026-12-06T22:03:43+00:00",
+      "status": "rejected",
+      "params": {
+        "lookback": 100,
+        "vol_len": 50,
+        "allow_short": 0
+      },
+      "validation": {
+        "return_pct": -15.89,
+        "cagr_pct": -25.06,
+        "sharpe": -1.03,
+        "sortino": -0.84,
+        "max_dd_pct": -28.4,
+        "trades": 18,
+        "win_rate_pct": 16.7,
+        "profit_factor": 0.22,
+        "avg_trade_pct": -1.404,
+        "exposure_pct": 40.6,
+        "bars": 1314
+      },
+      "test": {
+        "return_pct": 5.61,
+        "cagr_pct": 9.53,
+        "sharpe": 0.5,
+        "sortino": 0.51,
+        "max_dd_pct": -20.49,
+        "trades": 22,
+        "win_rate_pct": 22.7,
+        "profit_factor": 1.4,
+        "avg_trade_pct": 0.37,
+        "exposure_pct": 41.4,
+        "bars": 1314
+      },
+      "reasons": [
+        "Sharpe validation -1.03 < 0.5",
+        "rendement validation négatif (-15.89 %)",
+        "effondrement hors échantillon (Sharpe 1.04 -> -1.03) : surapprentissage probable"
+      ],
+      "forward": null
+    },
+    "ts_momentum-ETHUSDT-4h-20261206220344": {
+      "strategy": "ts_momentum",
+      "symbol": "ETHUSDT",
+      "tf": "4h",
+      "created": "2026-12-06T22:03:44+00:00",
+      "status": "rejected",
+      "params": {
+        "lookback": 200,
+        "vol_len": 0,
+        "allow_short": 1
+      },
+      "validation": {
+        "return_pct": -23.08,
+        "cagr_pct": -35.43,
+        "sharpe": -0.33,
+        "sortino": -0.49,
+        "max_dd_pct": -41.42,
+        "trades": 59,
+        "win_rate_pct": 28.8,
+        "profit_factor": 0.86,
+        "avg_trade_pct": -0.198,
+        "exposure_pct": 99.8,
+        "bars": 1314
+      },
+      "test": {
+        "return_pct": 101.66,
+        "cagr_pct": 221.9,
+        "sharpe": 2.38,
+        "sortino": 3.52,
+        "max_dd_pct": -26.32,
+        "trades": 27,
+        "win_rate_pct": 40.7,
+        "profit_factor": 2.0,
+        "avg_trade_pct": 1.074,
+        "exposure_pct": 99.8,
+        "bars": 1314
+      },
+      "reasons": [
+        "Sharpe validation -0.33 < 0.5",
+        "rendement validation négatif (-23.08 %)",
+        "drawdown validation -41.42 % trop profond",
+        "effondrement hors échantillon (Sharpe 1.39 -> -0.33) : surapprentissage probable"
+      ],
+      "forward": null
+    },
+    "ts_momentum-BTCUSDT-1d-20261206220347": {
+      "strategy": "ts_momentum",
+      "symbol": "BTCUSDT",
+      "tf": "1d",
+      "created": "2026-12-06T22:03:47+00:00",
+      "status": "rejected",
+      "params": {
+        "lookback": 50,
+        "vol_len": 0,
+        "allow_short": 1
+      },
+      "validation": {
+        "return_pct": 4.51,
+        "cagr_pct": 7.63,
+        "sharpe": 0.39,
+        "sortino": 0.57,
+        "max_dd_pct": -30.9,
+        "trades": 17,
+        "win_rate_pct": 29.4,
+        "profit_factor": 1.04,
+        "avg_trade_pct": 0.092,
+        "exposure_pct": 99.1,
+        "bars": 219
+      },
+      "test": {
+        "return_pct": 34.89,
+        "cagr_pct": 64.67,
+        "sharpe": 1.35,
+        "sortino": 2.55,
+        "max_dd_pct": -26.28,
+        "trades": 15,
+        "win_rate_pct": 33.3,
+        "profit_factor": 0.75,
+        "avg_trade_pct": -0.696,
+        "exposure_pct": 99.1,
+        "bars": 219
+      },
+      "reasons": [
+        "Sharpe validation 0.39 < 0.5"
+      ],
+      "forward": null
+    }
+  }
+}
