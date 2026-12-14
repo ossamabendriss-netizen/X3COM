@@ -100,6 +100,8 @@ def walk_forward(name: str, symbol: str = "BTCUSDT", tf: str = "1h", years: floa
         scored.append((_score(tr.metrics), params, target, tr))
     scored.sort(key=lambda x: x[0], reverse=True)
     top = [s for s in scored if np.isfinite(s[0])][:5]
+    if fixed:  # réglages imposés : on les garde même avec peu de trades, le verdict jugera
+        top = scored[:1]
 
     # 2) Parmi les 5 meilleurs en entraînement, on garde celui qui tient le mieux en validation
     best = None

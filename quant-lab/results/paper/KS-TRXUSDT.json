@@ -1,0 +1,75 @@
+{
+ "name": "KS-TRXUSDT",
+ "run_id": "keltner_squeeze-TRXUSDT-1d-20261208181141",
+ "strategy": "keltner_squeeze",
+ "symbol": "TRXUSDT",
+ "tf": "1d",
+ "params": {
+  "length": 20,
+  "kc_mult": 2.0,
+  "lookback": 20,
+  "allow_short": 0
+ },
+ "costs": {
+  "fee": 0.0006,
+  "slippage": 0.0002
+ },
+ "run_status": "rejected",
+ "capital": 1000.0,
+ "size": 1.0,
+ "max_dd": 0.5,
+ "status": "active",
+ "created": "2026-12-08T18:11:45+00:00",
+ "replay": false,
+ "start_bar": "2026-12-07T00:00:00+00:00",
+ "last_bar": "2026-12-13T00:00:00+00:00",
+ "wait_for_signal": true,
+ "cash": 1000.0,
+ "qty": 0.0,
+ "side": 0,
+ "entry_price": null,
+ "entry_time": null,
+ "peak": 1000.0,
+ "equity": 1000.0,
+ "fees_paid": 0.0,
+ "fills": [],
+ "trades": [],
+ "equity_curve": [
+  [
+   1796601600,
+   1000.0
+  ],
+  [
+   1796688000,
+   1000.0
+  ],
+  [
+   1796774400,
+   1000.0
+  ],
+  [
+   1796860800,
+   1000.0
+  ],
+  [
+   1796947200,
+   1000.0
+  ],
+  [
+   1797033600,
+   1000.0
+  ],
+  [
+   1797120000,
+   1000.0
+  ]
+ ],
+ "log": [
+  {
+   "at": "2026-12-08T18:11:45+00:00",
+   "bar": null,
+   "msg": "Compte ouvert : 1000 USDT, 100% du capital par position, coupe-circuit à -50%"
+  }
+ ],
+ "last_tick": "2026-12-14T00:05:49+00:00"
+}

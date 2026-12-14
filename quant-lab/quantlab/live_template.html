@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trades en direct</title>
+<meta name="claude:search" content="Tableau de bord des comptes de trading papier (simulés, sans argent réel) : capital total, gains et pertes latents et réalisés, positions ouvertes, journal des ordres et historique des trades. Filtrable par groupe de comptes, avec la courbe de capital de chaque compte. Style salle de contrôle, panneau acier et rouge d'alarme.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: salle de contrôle sobre, chiffres d'abord, aucun décor.
+   IDEA: le pupitre d'un desk de trading : un grand afficheur, des bandeaux fins, des journaux qui défilent.
+   PICTURE: la courbe du capital total, grande, à côté de l'afficheur principal.
+   COLOUR and TYPE: acier #d5dbe0, noir, blanc, rouge alarme #e8251a pour les pertes, vert sobre pour les gains ; nuit #16191c. Inter Tight + Inter.
+   LAYOUT: afficheur 40 % + courbe ; puis filtres, positions, comptes, ordres, trades. */
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#fff,#1f2327);--ink:light-dark(#0b0c0d,#eef1f3);--mute:light-dark(#57606a,#9aa4ad);--line:light-dark(#b9c1c8,#2f353b);--red:#e8251a;--green:light-dark(#0a7d42,#3fcf7f);--hi:light-dark(#0b0c0d,#fff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1320px;margin:0 auto}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(28px,4vw,44px)}h2{font-size:22px;margin-bottom:12px}
+.sub{color:var(--mute);font-size:14px;margin-top:8px}
+.hero{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:16px;margin-top:20px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:18px}
+.big{font-family:"Inter Tight",sans-serif;font-size:clamp(36px,6vw,60px);font-weight:700;line-height:1;white-space:nowrap}
+.delta{font-size:20px;font-weight:600;margin-top:8px;white-space:nowrap}
+.strips{display:grid;gap:0;margin-top:18px;border-top:1px solid var(--line)}
+.strip{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.strip b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.fig{position:relative;min-height:340px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.pos{color:var(--green)}.neg{color:var(--red)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:600 15px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--hi);color:var(--bg);border-color:var(--hi)}
+.chip:focus-visible,tr[tabindex]:focus-visible,button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+table{width:100%;border-collapse:collapse;font-size:14px;background:var(--panel)}
+th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:13px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr[tabindex]{cursor:pointer}tr[tabindex]:hover{background:light-dark(#eef1f3,#262b30)}
+tr.sel{background:light-dark(#e4e9ed,#2a3036)}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:10px;border:1px solid currentColor;white-space:nowrap}
+.empty{color:var(--mute);padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.feed{max-height:460px;overflow:auto;border:1px solid var(--line);border-radius:6px}
+.feed table{border:0}
+.note{font-size:13px;color:var(--mute)}
+pre,.scroll{overflow-x:auto}
+@media(max-width:900px){.hero,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.fig{min-height:260px}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<div class="band">
+  <h1 id="title">Comptes papier en direct</h1>
+  <div class="sub" id="stamp">Simulation sans argent réel.</div>
+  <div class="hero">
+    <div class="panel">
+      <div class="note" id="scopeLbl">Capital total</div>
+      <div class="big" id="total">–</div>
+      <div class="delta" id="delta">–</div>
+      <div class="strips" id="strips"></div>
+    </div>
+    <div class="panel">
+      <div class="note" id="figLbl">Évolution du capital total</div>
+      <div class="fig"><svg id="chart" role="img" aria-label="Courbe du capital"></svg></div>
+    </div>
+  </div>
+</div>
+<div class="band" style="padding-top:0">
+  <div class="chips" id="chips"></div>
+</div>
+<div class="band" style="padding-top:0">
+  <h2>Positions ouvertes</h2>
+  <div id="open"></div>
+</div>
+<div class="band" style="padding-top:0">
+  <h2>Comptes</h2>
+  <p class="note" style="margin-top:-6px">Touchez un compte pour voir sa courbe et ses trades. Touchez-le de nouveau pour revenir au total.</p>
+  <div class="scroll" id="accts"></div>
+</div>
+<div class="band two" style="padding-top:0">
+  <div><h2>Journal des ordres</h2><div class="feed" id="fills"></div></div>
+  <div><h2>Trades fermés</h2><div class="feed" id="trades"></div></div>
+</div>
+<div class="band note" style="padding-top:0" id="foot"></div>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+{
+const D=JSON.parse(document.getElementById('data').textContent);
+const A=D.accounts;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=(v,d=2)=>v==null||isNaN(v)?'–':Number(v).toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d}).replace(/[\u202f\u2009]/g,'\u00a0');
+const usd=v=>nf(v)+' $';
+const sg=(v,suf=' $',d=2)=>v==null?'–':(v>0?'+':v<0?'−':'')+nf(Math.abs(v),d)+suf;
+const cls=v=>v>0?'pos':v<0?'neg':'';
+const px=v=>v==null?'–':v>=100?nf(v,2):v>=1?nf(v,4):nf(v,6);
+const dt=s=>{if(!s)return'–';const d=new Date(s);return d.toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})};
+const groups=['Tous',...new Set(A.map(a=>a.group))];
+let G='Tous',SEL=null;
+try{G=localStorage.getItem('live-group')||'Tous';if(!groups.includes(G))G='Tous'}catch(e){}
+
+function scope(){return A.filter(a=>G==='Tous'||a.group===G)}
+
+function aggCurve(list){
+  const ts=[...new Set(list.flatMap(a=>a.curve.map(p=>p[0])))].sort((x,y)=>x-y);
+  const idx=list.map(()=>-1);
+  return ts.map(t=>{let s=0;list.forEach((a,i)=>{while(idx[i]+1<a.curve.length&&a.curve[idx[i]+1][0]<=t)idx[i]++;s+=idx[i]<0?a.capital:a.curve[idx[i]][1]});return[t,s]});
+}
+
+function draw(){
+  const s=$('chart'),W=s.clientWidth,H=s.clientHeight;if(!W||!H)return;
+  const list=SEL?A.filter(a=>a.name===SEL):scope();
+  const cap=list.reduce((t,a)=>t+a.capital,0);
+  let c=aggCurve(list);if(c.length<2)c=c.length?[[c[0][0]-3600,cap],c[0]]:[[Date.now()/1000-3600,cap],[Date.now()/1000,cap]];
+  const narrow=W<520,pl=narrow?8:64,pr=12,pt=14,pb=narrow?10:28;
+  const t0=c[0][0],t1=c[c.length-1][0];let lo=Math.min(cap,...c.map(p=>p[1])),hi=Math.max(cap,...c.map(p=>p[1]));
+  const pad=(hi-lo)*0.12||cap*0.005||1;lo-=pad;hi+=pad;
+  const X=t=>pl+(t-t0)/((t1-t0)||1)*(W-pl-pr),Y=v=>pt+(hi-v)/(hi-lo)*(H-pt-pb);
+  const last=c[c.length-1][1],col=last>=cap?'var(--green)':'var(--red)';
+  const path=c.map((p,i)=>(i?'L':'M')+X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1)).join('');
+  const area=path+`L${X(t1).toFixed(1)},${Y(lo).toFixed(1)}L${X(t0).toFixed(1)},${Y(lo).toFixed(1)}Z`;
+  let ticks='';
+  if(!narrow){for(let i=0;i<=3;i++){const v=lo+(hi-lo)*i/3;ticks+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${pl-8}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${esc(nf(v,0))}</text>`}
+    ticks+=`<text x="${pl}" y="${H-8}" font-size="12" fill="var(--mute)">${esc(dt(new Date(t0*1000)))}</text><text x="${W-pr}" y="${H-8}" text-anchor="end" font-size="12" fill="var(--mute)">${esc(dt(new Date(t1*1000)))}</text>`}
+  s.innerHTML=ticks+`<line x1="${pl}" x2="${W-pr}" y1="${Y(cap)}" y2="${Y(cap)}" stroke="var(--mute)" stroke-dasharray="4 4"/><path d="${area}" fill="${col}" opacity=".12"/><path d="${path}" fill="none" stroke="${col}" stroke-width="2.2" stroke-linejoin="round"/><circle cx="${X(t1)}" cy="${Y(last)}" r="4.5" fill="${col}"/>`;
+}
+const ro=new ResizeObserver(draw);ro.observe($('chart'));
+
+function hero(){
+  const list=SEL?A.filter(a=>a.name===SEL):scope();
+  const cap=list.reduce((t,a)=>t+a.capital,0),eq=list.reduce((t,a)=>t+a.equity,0);
+  const unreal=list.reduce((t,a)=>t+(a.unreal||0),0),real=list.reduce((t,a)=>t+a.realized,0),fees=list.reduce((t,a)=>t+a.fees,0);
+  const tr=list.flatMap(a=>a.trades),wins=tr.filter(t=>t.pnl>0).length,open=list.filter(a=>a.side).length;
+  const pnl=eq-cap;
+  $('scopeLbl').textContent=SEL?`Compte ${SEL}`:(G==='Tous'?`Capital total, ${list.length} comptes`:`Capital ${G}, ${list.length} comptes`);
+  $('total').textContent=usd(eq);
+  $('delta').innerHTML=`<span class="${cls(pnl)}">${esc(sg(pnl))} (${esc(sg(cap?pnl/cap*100:0,' %'))})</span>`;
+  $('figLbl').textContent=SEL?`Évolution du capital de ${SEL}`:'Évolution du capital total (pointillés : capital de départ)';
+  const S=[['Capital de départ',usd(cap),''],['Latent (positions ouvertes, frais d’entrée inclus)',sg(unreal),cls(unreal)],['Gains et pertes réalisés',sg(real),cls(real)],['Frais payés',usd(fees),''],['Positions ouvertes',String(open),''],['Trades fermés',tr.length?`${tr.length} (${Math.round(wins/tr.length*100)} % gagnants)`:'0','']];
+  $('strips').innerHTML=S.map(r=>`<div class="strip"><span>${esc(r[0])}</span><b class="${r[2]}">${esc(r[1])}</b></div>`).join('');
+  const all=A.reduce((t,a)=>t+a.equity-a.capital,0);
+  $('title').textContent=`Comptes papier : ${sg(all)} depuis le départ`;
+  draw();
+}
+
+function chips(){
+  $('chips').innerHTML=groups.map(g=>`<button class="chip" aria-pressed="${g===G}" data-g="${esc(g)}">${esc(g)} (${g==='Tous'?A.length:A.filter(a=>a.group===g).length})</button>`).join('');
+}
+
+function sideTag(s){return s===1?'<span class="tag pos">Achat</span>':s===-1?'<span class="tag neg">Vente</span>':'<span class="tag" style="color:var(--mute)">À plat</span>'}
+
+function tables(){
+  const list=SEL?A.filter(a=>a.name===SEL):scope();
+  const op=list.filter(a=>a.side);
+  $('open').innerHTML=op.length?`<table class="stack"><thead><tr><th>Compte</th><th>Marché</th><th>Sens</th><th class="n">Prix d'entrée</th><th class="n">Prix actuel</th><th class="n">Latent</th><th>Depuis</th></tr></thead><tbody>${op.map(a=>{const pct=a.entry&&a.price?a.side*(a.price/a.entry-1)*100:null;return`<tr><td>${esc(a.name)}</td><td>${esc(a.symbol)} · ${esc(a.tf)}</td><td>${sideTag(a.side)}</td><td class="n">${esc(px(a.entry))}</td><td class="n">${esc(px(a.price))}</td><td class="n ${cls(a.unreal)}">${esc(sg(a.unreal))}<br><small>${esc(sg(pct,' %'))}</small></td><td>${esc(dt(a.entry_time))}</td></tr>`}).join('')}</tbody></table>`:'<div class="empty">Aucune position ouverte : les stratégies attendent un signal.</div>';
+  const rows=scope().slice().sort((x,y)=>(y.equity-y.capital)/y.capital-(x.equity-x.capital)/x.capital);
+  $('accts').innerHTML=`<table class="stack"><thead><tr><th>Compte</th><th>Groupe</th><th>Marché</th><th>Position</th><th class="n">Capital</th><th class="n">Résultat</th><th class="n">Trades</th><th class="n">Baisse max</th><th>État</th></tr></thead><tbody>${rows.map(a=>{const p=a.equity-a.capital;return`<tr tabindex="0" data-n="${esc(a.name)}" class="${a.name===SEL?'sel':''}"><td><b>${esc(a.name)}</b><br><small class="note">${esc(a.strategy)}</small></td><td>${esc(a.group)}</td><td>${esc(a.symbol)} · ${esc(a.tf)}</td><td>${sideTag(a.side)}</td><td class="n">${esc(usd(a.equity))}</td><td class="n ${cls(p)}">${esc(sg(p))}<br><small>${esc(sg(p/a.capital*100,' %'))}</small></td><td class="n">${a.trades.length}</td><td class="n ${a.dd<0?'neg':''}">${esc(nf(a.dd))} %</td><td>${a.status==='active'?'Actif':'<span class="neg">'+esc(a.status)+'</span>'}</td></tr>`}).join('')}</tbody></table>`;
+  const fills=list.flatMap(a=>a.fills.map(f=>({...f,acc:a.name,sym:a.symbol}))).sort((x,y)=>y.time.localeCompare(x.time));
+  $('fills').innerHTML=fills.length?`<table class="stack"><thead><tr><th>Heure (bougie)</th><th>Compte</th><th>Ordre</th><th class="n">Prix</th><th>Détail</th></tr></thead><tbody>${fills.map(f=>`<tr><td>${esc(dt(f.time))}</td><td>${esc(f.acc)}</td><td><span class="tag ${f.action==='BUY'?'pos':'neg'}">${f.action==='BUY'?'Achat':'Vente'}</span></td><td class="n">${esc(px(f.price))}</td><td>${esc(f.note)}${f.late?' <small class="note">(rattrapage)</small>':''}</td></tr>`).join('')}</tbody></table>`:'<div class="empty" style="border:0">Aucun ordre pour l\'instant.</div>';
+  const tr=list.flatMap(a=>a.trades.map(t=>({...t,acc:a.name}))).sort((x,y)=>y.exit_time.localeCompare(x.exit_time));
+  $('trades').innerHTML=tr.length?`<table class="stack"><thead><tr><th>Clôture</th><th>Compte</th><th>Sens</th><th class="n">Entrée → sortie</th><th class="n">Résultat</th></tr></thead><tbody>${tr.map(t=>`<tr><td>${esc(dt(t.exit_time))}</td><td>${esc(t.acc)}</td><td>${t.side==='long'?'Achat':'Vente'}</td><td class="n">${esc(px(t.entry))} → ${esc(px(t.exit))}</td><td class="n ${cls(t.pnl)}">${esc(sg(t.pnl))}<br><small>${esc(sg(t.pnl_pct,' %'))}</small></td></tr>`).join('')}</tbody></table>`:'<div class="empty" style="border:0">Aucun trade fermé pour l\'instant.</div>';
+}
+
+function render(){chips();hero();tables()}
+
+$('chips').addEventListener('click',e=>{const b=e.target.closest('button[data-g]');if(!b)return;G=b.dataset.g;SEL=null;try{localStorage.setItem('live-group',G)}catch(x){}render()});
+const pick=e=>{const r=e.target.closest('tr[data-n]');if(!r)return;SEL=SEL===r.dataset.n?null:r.dataset.n;hero();tables();const n=document.querySelector(`tr[data-n="${CSS.escape(r.dataset.n)}"]`);if(n)n.focus({preventScroll:true});window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})};
+$('accts').addEventListener('click',pick);
+$('accts').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(e)}});
+
+const g=new Date(D.generated);
+$('stamp').textContent=`Simulation sans argent réel. Dernière mise à jour : ${g.toLocaleString('fr-FR',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}. Prix des positions ouvertes relevés à ce moment-là.`;
+$('foot').textContent='Les comptes sont mis à jour automatiquement toutes les heures : nouvelles bougies traitées, ordres simulés, positions revalorisées au prix du marché (Binance). Rechargez la page pour voir la dernière mise à jour. Frais simulés : 0,06 % plus 0,02 % de glissement par ordre. Aucun ordre réel n’est passé.';
+render();
+}
+</script>
+</body>
+</html>

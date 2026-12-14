@@ -15,6 +15,18 @@ def build() -> Path:
         r = json.loads(p.read_text())
         runs.append(r)
     runs.sort(key=lambda r: r["created"], reverse=True)
+    seen, latest = set(), []
+    for r in runs:  # un seul run par stratégie et par marché : le plus récent
+        k = (r["strategy"], r["symbol"], r["tf"], r.get("fixed_params", False))
+        if k not in seen:
+            seen.add(k)
+            latest.append(r)
+    for r in latest:  # allège la page : 25 derniers trades, courbe à 150 points
+        r["trades"] = r.get("trades", [])[-25:]
+        eq = r.get("equity") or []
+        step = max(1, len(eq) // 150)
+        r["equity"] = eq[::step] + ([eq[-1]] if eq and (len(eq) - 1) % step else [])
+    runs = latest
     from . import paper
     accounts = []
     for acc in paper.all_accounts():
@@ -35,6 +47,7 @@ TEMPLATE = r"""<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quant Lab - Mission control</title>
+<meta name="claude:search" content="Tableau de bord privé d'un laboratoire de backtest de stratégies de trading crypto. On y parcourt les stratégies testées en walk-forward, leurs courbes de capital, leurs trades et leur code Pine Script, ainsi que les comptes de trading papier simulés en direct. Mise en page sobre avec tableau triable, graphiques et cartes.">
 <style>
   :root {
     --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e4e3de;

@@ -7,6 +7,7 @@
   python -m quantlab promote <run_id>              gèle une candidate et lance son forward test
   python -m quantlab forward                       met à jour tous les forward tests
   python -m quantlab dashboard                     régénère dashboard/index.html
+  python -m quantlab live                          régénère dashboard/live.html (trades en direct)
   python -m quantlab paper start <run_id> [--capital 10000 --size 0.5 --max-dd 0.25]
   python -m quantlab paper tick                    traite les nouvelles bougies (à lancer par cron)
   python -m quantlab paper run                     bot permanent : se réveille à chaque clôture
@@ -56,6 +57,7 @@ def main(argv=None) -> int:
     pr.add_argument("run_id")
     sub.add_parser("forward")
     sub.add_parser("dashboard")
+    sub.add_parser("live")
     pp = sub.add_parser("paper")
     psub = pp.add_subparsers(dest="pcmd", required=True)
     ps = psub.add_parser("start")
@@ -165,6 +167,9 @@ def main(argv=None) -> int:
                       f"{pos:<5} {r['trades']} trades  DD {r['max_dd_pct']} %  frais {r['fees_paid']}"
                       + (f"  | backtest même période {bt:+.2f} %" if bt is not None else ""))
         dashboard.build()
+    elif a.cmd == "live":
+        from . import live
+        print(live.build())
     elif a.cmd == "dashboard":
         print(dashboard.build())
     return 0

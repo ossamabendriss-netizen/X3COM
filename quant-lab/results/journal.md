@@ -44,3 +44,9 @@ Critère de jugement : au moins 30 jours et 5 trades par compte.
 
 **Prochaines pistes** : attendre les données du forward test ; ajouter un filtre de régime
 (tendance ou range) à keltner_squeeze ; tester un portefeuille équipondéré des candidates.
+
+## 2026-12-08 18:30 UTC : or (PAXGUSDT)
+- Walk-forward annuel glissant, 10 stratégies × 2 unités de temps sur PAXG (données depuis 08/2020) = 20 tests (+ grilles internes).
+- Meilleurs : supertrend_follow 4h (+15,9 %/an, DD -18,6 %, RR 0,85), ema_cross 1d (+18,9 %/an, DD -25,2 %, 5/5 années +), keltner_squeeze 1d (+9 %/an, DD -11,8 %). Garder l'or : +20,3 %/an, DD -36 %.
+- 3 comptes papier ouverts : OR-supertrend_follow, OR-ema_cross, OR-keltner_squeeze.
+- Argent et pétrole : aucune paire sur Binance spot, pas de source de données autorisée.
