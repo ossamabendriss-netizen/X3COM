@@ -2,6 +2,7 @@ import * as Clipboard from "expo-clipboard";
 import Constants from "expo-constants";
 import { File, Paths } from "expo-file-system";
 import { Asset, requestPermissionsAsync } from "expo-media-library";
+import * as Coffre from "expo-secure-store";
 import { shareAsync } from "expo-sharing";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -30,7 +31,7 @@ const VERT = "#14532d";
 const DEPOT = "https://www.leboncoin.fr/deposer-une-annonce";
 
 type Demande = { type: "copier"; texte: string } | { type: "photos"; photos: string[] } | { type: "leboncoin"; url: string; depot?: unknown }
-  | { type: "erreur"; texte: string } | { type: "suivi"; nom: string; texte: string }
+  | { type: "lire-cle" } | { type: "cle"; cle: string } | { type: "erreur"; texte: string } | { type: "suivi"; nom: string; texte: string }
   | { type: "remplir"; nom: string; url: string; photos: string[]; textes: Textes };
 
 async function enregistrerPhotos(photos: string[]) {
@@ -117,6 +118,15 @@ function Contenu() {
     try {
       const d = JSON.parse(nativeEvent.data) as Demande;
       noter(d.type === "erreur" ? `ERREUR page : ${d.texte}` : `demande ${d.type}${d.type === "remplir" ? " " + d.nom : ""}`);
+      if (essai && d.type === "lire-cle") {
+        const cle = await Coffre.getItemAsync("cle").catch(e => { noter(`ERREUR lecture de la clé : ${String(e)}`); return null; });
+        noter(`clé enregistrée : ${cle ? "oui" : "non"}`);
+        page.current?.injectJavaScript(`window.recevoirCle(${JSON.stringify(cle ?? "")}); true;`);
+      }
+      if (essai && d.type === "cle") {
+        if (d.cle) await Coffre.setItemAsync("cle", d.cle); else await Coffre.deleteItemAsync("cle");
+        noter(d.cle ? "clé enregistrée dans le coffre" : "clé effacée (refusée par Anthropic ou compte supprimé)");
+      }
       if (d.type === "copier") await Clipboard.setStringAsync(d.texte);
       if (d.type === "photos") {
         await enregistrerPhotos(d.photos);
