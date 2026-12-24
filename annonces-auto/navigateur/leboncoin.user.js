@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Photo → Annonce : remplissage leboncoin
 // @namespace    __BASE_URL__
-// @version      1.2.0
+// @version      1.3.0
 // @description  Remplit le formulaire de dépôt leboncoin avec l'annonce préparée. Vous relisez et validez.
 // @match        https://*.leboncoin.fr/*
 // @noframes
@@ -17,7 +17,7 @@
 /*
  * Ce script agit dans le navigateur du vendeur, sur son propre compte. Il ne lit ni ne
  * transmet aucun mot de passe, et ne contourne aucune vérification : si leboncoin en demande une,
- * c'est au vendeur d'y répondre. Il choisit « Offre », l'état et le lieu dans les listes, mais n'appuie
+ * c'est au vendeur d'y répondre. Il choisit la catégorie, « Offre », l'état et le lieu dans les listes, mais n'appuie
  * jamais sur « Continuer » ni sur « Déposer ».
  */
 (async () => {
@@ -82,16 +82,17 @@
       }
       if (!faits.has("photos") && deposerPhotos()) noter("photos");
       choisirOffre();
+      if (depot.categorie && !faits.has("catégorie") && choisirCategorie()) noter("catégorie");
       if (!faits.has("état") && choisirEtat()) noter("état");
       if (!faits.has("lieu") && choisirLieu()) noter("lieu");
-      const tous = ["photos", ...CHAMPS.map(c => c.nom), "état", "lieu"];
+      const tous = [...(depot.categorie ? ["catégorie"] : []), "photos", ...CHAMPS.map(c => c.nom), "état", "lieu"];
       const reste = tous.filter(n => !faits.has(n));
       vue.ecrire([
         reste.length ? `${faits.size} sur ${tous.length} remplis. Avancez, le reste se remplit seul.` : "Tout est rempli. Relisez et validez.",
         faits.size ? `Rempli : ${[...faits].join(", ")}.` : "Rien de rempli pour l'instant.",
         ...(reste.length ? [`À venir : ${reste.join(", ")}.`] : []),
         `État : ${depot.etat}. Lieu : ${lieu}.`,
-        "À vous : catégorie, puis relire et valider."
+        depot.categorie ? `Catégorie : ${depot.categorie}, si leboncoin la propose. Relisez et validez.` : "À vous : catégorie, puis relire et valider."
       ]);
     } else {
       vue.visible(false); // page de connexion ou autre : ne rien faire
@@ -133,11 +134,22 @@
       || document.getElementById(r.getAttribute("aria-labelledby") ?? "")?.textContent || r.parentElement?.textContent || "";
   }
 
+  /** Prend la catégorie voulue si leboncoin la propose. Un choix déjà fait par le vendeur est gardé. */
+  function choisirCategorie() {
+    // Une proposition s'affiche « Maison & Jardin » suivi de « Ameublement »
+    const voulue = simplifier(depot.categorie);
+    const radios = [...document.querySelectorAll("input[type=radio]")].filter(r => !r.name || !/ad-type/.test(r.name));
+    const trouvees = radios.filter(r => simplifier(texteRadio(r)).endsWith(voulue));
+    if (trouvees.length !== 1) return false;
+    if (!radios.some(r => r.checked)) trouvees[0].click();
+    return true;
+  }
+
   /** Offre ou demande : l'outil sert à vendre. Un choix déjà fait par le vendeur est gardé. */
   function choisirOffre() {
     const radios = [...document.querySelectorAll("[role=radio]")].filter(visible);
-    const offre = radios.find(r => /^offre/.test(simplifier(texteRadio(r)))), demande = radios.find(r => /^demande/.test(simplifier(texteRadio(r))));
-    if (offre && demande && ![offre, demande].some(r => r.getAttribute("aria-checked") === "true")) offre.click();
+    const offre = radios.find(r => /^offre ?vous/.test(simplifier(texteRadio(r))));
+    if (offre && !radios.some(r => r.getAttribute("aria-checked") === "true")) offre.click();
   }
 
   /** Choisit l'état de l'annonce ; un choix déjà fait par le vendeur est gardé. */
@@ -217,6 +229,7 @@
   }
 
   function panneau(lignes, arreter) {
+    if (GM.panneau) return GM.panneau(lignes, arreter); // dans l'appli, il est affiché hors de la page
     const hote = document.createElement("div");
     hote.id = "photo-annonce";
     hote.style.cssText = "position:fixed;left:8px;right:8px;top:8px;z-index:2147483647;max-width:520px;margin:auto;pointer-events:none";

@@ -92,7 +92,7 @@ export async function fausseConfig(base: string): Promise<Config> {
 export const fausseIA: IA = {
   rediger: async () => ({
     titre: "iPhone 13 128 Go noir", description: "iPhone 13 noir, petite rayure visible au dos.", etat: "bon",
-    prixSuggere: 280, avertissements: ["Vérifiez la capacité de la batterie."]
+    prixSuggere: 280, categorie: "Téléphones & Objets connectés", avertissements: ["Vérifiez la capacité de la batterie."]
   }),
   comparables: async () => [240, 300, 260, 250].map((prix, i) => ({ titre: `iPhone 13 n°${i}`, prix, url: `https://exemple.fr/${i}` })),
   repondre: async (_p, _a, questions) => Object.fromEntries(questions.flatMap(q =>

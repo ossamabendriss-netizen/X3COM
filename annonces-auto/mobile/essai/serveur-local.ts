@@ -2,7 +2,7 @@
 // Les annonces et la clé restent dans l'appli ; seuls les appels à l'IA sortent du téléphone.
 import Anthropic from "@anthropic-ai/sdk";
 import { IAClaude, type Photo } from "../../src/ia.js";
-import { type Annonce, ChampsAnnonce, DESCRIPTION_MAX, ErreurUtilisateur, ETATS, exigerComplete, PHOTOS_MAX, TITRE_MAX } from "../../src/modele.js";
+import { type Annonce, CATEGORIES, ChampsAnnonce, DESCRIPTION_MAX, ErreurUtilisateur, ETATS, exigerComplete, PHOTOS_MAX, TITRE_MAX } from "../../src/modele.js";
 import { ASSISTEES } from "../../src/plateformes/assistees.js";
 import { calculerPrix } from "../../src/prix.js";
 
@@ -93,19 +93,25 @@ function demanderCle(): Promise<string> {
 
 async function avecIA<T>(action: (ia: IAClaude) => Promise<T>): Promise<T> {
   if (!memoire.cle) throw new ErreurUtilisateur("Clé de l'IA absente.");
-  let refusee = false;
+  let refusee = false, sansCredit = false;
   const client = new Anthropic({
     apiKey: memoire.cle, dangerouslyAllowBrowser: true,
-    fetch: async (u, o) => { const r = await vraiFetch(u, o); refusee ||= r.status === 401; return r; }
+    fetch: async (u, o) => { const r = await vraiFetch(u, o); refusee ||= r.status === 401;
+      sansCredit ||= r.status === 400 && /credit balance/i.test(await r.clone().text());
+      return r;
+    }
   });
-  try { return await action(new IAClaude(client)); } finally {
+  try { return await action(new IAClaude(client)); } catch (e) {
+    if (sansCredit) throw new ErreurUtilisateur("Votre compte Anthropic n'a pas de crédit. Ajoutez-en sur platform.claude.com, menu « Billing ». Votre clé reste enregistrée. En attendant, remplissez l'annonce à la main.", 502);
+    throw e;
+  } finally {
     if (refusee) garderCle(""); // redemandée à la prochaine annonce
   }
 }
 
 async function repondre(methode: string, chemin: string, corps: any): Promise<unknown> {
   if (chemin === "accueil") {
-    return { plateformes: PLATEFORMES, annonces: memoire.annonces.map(vue), codePostal: memoire.codePostal, ville: memoire.ville, etats: ETATS, photosMax: PHOTOS_MAX, accordIA: Boolean(memoire.cle) };
+    return { plateformes: PLATEFORMES, annonces: memoire.annonces.map(vue), codePostal: memoire.codePostal, ville: memoire.ville, etats: ETATS, categories: CATEGORIES, photosMax: PHOTOS_MAX, accordIA: Boolean(memoire.cle) };
   }
   if (chemin === "accord-ia") { garderCle(await demanderCle()); return { ok: true }; }
   if (chemin === "compte") { Object.assign(memoire, { annonces: [], codePostal: "", ville: "" }); garderCle(""); await garder(); return { ok: true }; }
@@ -130,7 +136,7 @@ async function repondre(methode: string, chemin: string, corps: any): Promise<un
   }
   if (action === "rediger") {
     const b = await avecIA(ia => ia.rediger(photosDe(a), corps.note));
-    Object.assign(a, { titre: b.titre.slice(0, TITRE_MAX).trim(), description: b.description.slice(0, DESCRIPTION_MAX).trim(), etat: b.etat, avertissements: b.avertissements });
+    Object.assign(a, { titre: b.titre.slice(0, TITRE_MAX).trim(), description: b.description.slice(0, DESCRIPTION_MAX).trim(), etat: b.etat, categorie: b.categorie, avertissements: b.avertissements });
     await garder();
     return { ...vue(a), prixSuggere: b.prixSuggere };
   }
@@ -153,7 +159,7 @@ async function repondre(methode: string, chemin: string, corps: any): Promise<un
   if (verbe === "lien") return {
     url: a.publications[p.id]?.url,
     depot: {
-      titre: complete.titre, description: complete.description, prix: complete.prix, etat: ETATS[complete.etat], codePostal: complete.codePostal, ville: complete.ville,
+      titre: complete.titre, description: complete.description, prix: complete.prix, etat: ETATS[complete.etat], codePostal: complete.codePostal, ville: complete.ville, categorie: complete.categorie,
       photos: a.images.map((donnees, i) => ({ nom: a.photos[i], type: "image/jpeg", donnees }))
     }
   };

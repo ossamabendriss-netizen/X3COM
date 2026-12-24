@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import * as z from "zod/v4";
-import { type AnnonceComplete, CLES_ETATS, ErreurUtilisateur, ETATS, type Etat } from "./modele.js";
+import { type AnnonceComplete, CATEGORIES, CLES_ETATS, ErreurUtilisateur, ETATS, type Etat } from "./modele.js";
 import type { Question } from "./plateformes/types.js";
 
 export interface Photo { type: "image/jpeg" | "image/png"; octets: Buffer }
@@ -11,6 +11,7 @@ export interface Brouillon {
   description: string;
   etat: Etat;
   prixSuggere: number | null;
+  categorie?: (typeof CATEGORIES)[number] | null;
   avertissements: string[];
 }
 
@@ -29,6 +30,7 @@ const Redaction = z.object({
   description: z.string().describe("Description en français, 3 à 8 phrases courtes, défauts visibles compris"),
   etat: z.enum(CLES_ETATS),
   prix_suggere: z.number().nullable().describe("Prix d'occasion réaliste en euros, null si impossible à estimer"),
+  categorie: z.enum(CATEGORIES).nullable().describe("Catégorie leboncoin, null si aucune ne convient"),
   avertissements: z.array(z.string()).describe("Points que le vendeur doit vérifier avant de publier ; vide si rien")
 });
 const Reponses = z.object({
@@ -138,7 +140,7 @@ export class IAClaude implements IA {
   async rediger(photos: Photo[], note: string): Promise<Brouillon> {
     const r = await this.demander(Redaction, photos,
       `Rédige l'annonce de cet objet.\nPrécisions du vendeur : ${note.trim() || "aucune"}`);
-    return { titre: r.titre, description: r.description, etat: r.etat, prixSuggere: r.prix_suggere, avertissements: r.avertissements };
+    return { titre: r.titre, description: r.description, etat: r.etat, prixSuggere: r.prix_suggere, categorie: r.categorie, avertissements: r.avertissements };
   }
 
   async repondre(photos: Photo[], annonce: { titre: string; description: string }, questions: Question[]): Promise<Record<string, string>> {

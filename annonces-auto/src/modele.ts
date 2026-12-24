@@ -18,6 +18,16 @@ export const ETATS = {
 export type Etat = keyof typeof ETATS;
 export const CLES_ETATS = Object.keys(ETATS) as [Etat, ...Etat[]];
 
+/** Catégories de leboncoin. Une catégorie que le site ne propose pas reste au choix du vendeur. */
+export const CATEGORIES = [
+  "Ameublement", "Électroménager", "Arts de la table", "Décoration", "Linge de maison", "Bricolage", "Jardin & Plantes",
+  "Vêtements", "Chaussures", "Accessoires & Bagagerie", "Montres & Bijoux",
+  "Équipement bébé", "Mobilier enfant", "Vêtements bébé", "Jeux & Jouets",
+  "Téléphones & Objets connectés", "Accessoires téléphone & Objets connectés", "Ordinateurs", "Accessoires informatique", "Tablettes & Liseuses",
+  "Photo, audio & vidéo", "Consoles", "Jeux vidéo", "Livres", "CD - Musique", "DVD - Films", "Instruments de musique",
+  "Vélos", "Sport & Plein air", "Collection", "Antiquités"
+] as const;
+
 export const TITRE_MAX = 80; // limite eBay
 export const DESCRIPTION_MAX = 3500; // marge sous les 4000 caractères d'eBay
 export const PHOTOS_MAX = 10;
@@ -28,7 +38,8 @@ export const ChampsAnnonce = z.object({
   prix: z.number().positive().max(100_000).describe("Prix en euros"),
   etat: z.enum(CLES_ETATS).describe("État réel de l'objet"),
   codePostal: z.string().regex(/^\d{5}$/, "code postal à 5 chiffres").describe("Code postal français"),
-  ville: z.string().trim().max(60).optional().describe("Ville où se trouve l'objet")
+  ville: z.string().trim().max(60).optional().describe("Ville où se trouve l'objet"),
+  categorie: z.enum(CATEGORIES).nullish().describe("Catégorie leboncoin")
 });
 export type ChampsAnnonce = z.infer<typeof ChampsAnnonce>;
 

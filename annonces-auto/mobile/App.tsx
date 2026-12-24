@@ -5,8 +5,8 @@ import { Asset, requestPermissionsAsync } from "expo-media-library";
 import * as Coffre from "expo-secure-store";
 import { shareAsync } from "expo-sharing";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, AppState, BackHandler, Linking, Modal, Platform, Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Alert, AppState, BackHandler, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import clavier, { type Textes } from "./modules/clavier";
@@ -54,13 +54,32 @@ async function clavierChoisi() {
   return clavier!.estChoisi();
 }
 
+const APPLIS = [
+  { site: /vinted\./, nom: "Vinted", paquets: ["fr.vinted"] },
+  { site: /facebook\./, nom: "Facebook", paquets: ["com.facebook.katana", "com.facebook.lite"] }
+];
+/** Les textes ne s'écrivent tout seuls que dans l'application du site, pas dans un navigateur. */
+function continuerSansAppli(url: string): Promise<boolean> {
+  const a = APPLIS.find(x => x.site.test(url));
+  const absentes = clavier!.partagePossible();
+  if (!a || !a.paquets.every(p => absentes.includes(`${p} absente`))) return Promise.resolve(true);
+  return new Promise(ok => Alert.alert(`L'application ${a.nom} n'est pas installée`,
+    `Avec elle, les textes s'écrivent quand vous touchez les champs. Sans elle, le site s'ouvre dans le navigateur et vous appuyez sur « Titre », « Description » et « Prix » en bas du clavier.`,
+    [{ text: "Navigateur", onPress: () => ok(true) },
+      { text: `Installer ${a.nom}`, onPress: () => { ok(false); void Linking.openURL(`https://play.google.com/store/apps/details?id=${a.paquets[0]}`); } }],
+    { cancelable: true, onDismiss: () => ok(false) }));
+}
+
 type Remplir = Extract<Demande, { type: "remplir" }>;
+let dejaDemande: Remplir | undefined;
 let enAttente: Remplir | undefined; // reprise automatique une fois le clavier activé
 
 async function remplirAilleurs(d: Remplir) {
   if (!d.url.startsWith("https://")) return;
   enAttente = undefined;
   if (!clavier) return void await Linking.openURL(d.url);
+  if (d !== dejaDemande && !await continuerSansAppli(d.url)) return;
+  dejaDemande = d;
   clavier.definir(d.textes);
   if (!clavier.estActive()) {
     return Alert.alert("Activez le clavier Photo Annonce",
@@ -81,6 +100,9 @@ function Contenu() {
   const [peutReculer, setPeutReculer] = useState(false);
   const [depot, setDepot] = useState<unknown>(); // annonce en cours de dépôt sur leboncoin
   const [ouvert, setOuvert] = useState(false);
+  const leboncoin = useRef<WebView<{}>>(null);
+  const [bandeau, setBandeau] = useState<string[]>([]);
+  const [deplie, setDeplie] = useState(false);
   const aInjecter = useMemo(() => (depot ? injection(script, depot) + (essai ? RELEVE : "") : undefined), [depot]);
 
   useEffect(() => {
@@ -110,6 +132,12 @@ function Contenu() {
     if (!r.ok) throw new Error("Annonce introuvable. Appuyez de nouveau sur « Envoyer ».");
     setDepot(await r.json());
     setOuvert(true);
+  };
+
+  const recevoirLeboncoin = (texte: string) => {
+    if (/^(champ|rempli) /.test(texte)) noter(`leboncoin ${texte}`);
+    if (texte.startsWith("panneau ")) try { setBandeau(JSON.parse(texte.slice(8)) as string[]); } catch { /* message d'une autre origine */ }
+    if (texte === "fini") { noter("leboncoin : remplissage arrêté par le vendeur"); setDepot(undefined); }
   };
 
   const recevoir = async ({ nativeEvent }: WebViewMessageEvent) => {
@@ -179,35 +207,58 @@ function Contenu() {
       />
       <Modal visible={ouvert} animationType="slide" onRequestClose={() => setOuvert(false)}>
         <SafeAreaProvider>
-          <SafeAreaView style={s.haut} edges={["top"]}>
+          <Ecran>
             <View style={s.barre}>
               <Pressable accessibilityRole="button" style={s.fermer} onPress={() => setOuvert(false)}><Text style={s.boutonTexte}>Retour à l'appli</Text></Pressable>
               <Text style={s.site}>leboncoin.fr</Text>
             </View>
+            {depot !== undefined && bandeau.length > 0 && (
+              <View style={s.bandeau}>
+                <Pressable accessibilityRole="button" accessibilityState={{ expanded: deplie }} style={s.fermer} onPress={() => setDeplie(!deplie)}>
+                  <Text style={s.site}>{bandeau[0]} {deplie ? "▲" : "▼"}</Text>
+                </Pressable>
+                {deplie && <Text style={s.site}>{bandeau.slice(1).join("\n")}</Text>}
+                {deplie && (
+                  <Pressable accessibilityRole="button" style={s.fermer} onPress={() => leboncoin.current?.injectJavaScript("window.__arreterPhotoAnnonce && window.__arreterPhotoAnnonce(); true;")}>
+                    <Text style={s.boutonTexte}>Arrêter le remplissage</Text>
+                  </Pressable>
+                )}
+              </View>
+            )}
             {ouvert && (
               <WebView<{}>
+                ref={leboncoin}
                 source={{ uri: DEPOT }}
                 style={s.page}
                 originWhitelist={["https://*", "about:*"]}
                 setSupportMultipleWindows={false}
                 injectedJavaScript={aInjecter}
-                onMessage={m => { if (/^(champ|rempli) /.test(m.nativeEvent.data)) noter(`leboncoin ${m.nativeEvent.data}`); if (m.nativeEvent.data === "fini") { noter("leboncoin : remplissage arrêté par le vendeur"); setDepot(undefined); } }}
+                onMessage={m => recevoirLeboncoin(m.nativeEvent.data)}
               />
             )}
-          </SafeAreaView>
+          </Ecran>
         </SafeAreaProvider>
       </Modal>
     </>
   );
 }
 
+/** Laisse libres les barres du téléphone et le clavier : les boutons en bas de page restent visibles. */
+function Ecran({ children }: { children: ReactNode }) {
+  return (
+    <KeyboardAvoidingView behavior="padding" style={s.haut}>
+      <SafeAreaView style={s.haut} edges={["top", "bottom"]}>{children}</SafeAreaView>
+    </KeyboardAvoidingView>
+  );
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={s.haut} edges={["top"]}>
+      <Ecran>
         <StatusBar style="light" />
         <Contenu />
-      </SafeAreaView>
+      </Ecran>
     </SafeAreaProvider>
   );
 }
@@ -220,6 +271,7 @@ const s = StyleSheet.create({
   bouton: { backgroundColor: VERT, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 24 },
   boutonTexte: { color: "#fff", fontSize: 17, fontWeight: "600" },
   barre: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 },
+  bandeau: { paddingHorizontal: 16, paddingBottom: 4, borderTopWidth: 1, borderTopColor: "#ffffff55" },
   fermer: { minHeight: 48, justifyContent: "center" },
   site: { color: "#fff", fontSize: 15 }
 });

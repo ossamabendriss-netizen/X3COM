@@ -91,6 +91,7 @@ export class Service {
       a.description = b.description.slice(0, DESCRIPTION_MAX).trim();
       a.etat = b.etat;
       a.avertissements = b.avertissements;
+      a.categorie = b.categorie;
       if (codePostal) a.codePostal = codePostal;
       if (ville) a.ville = ville;
     });
@@ -179,7 +180,7 @@ export class Service {
     const a = exigerComplete(await this.stockage.annonce(d.client, d.ref));
     const photos = await this.stockage.lirePhotos(d.client, a);
     return {
-      titre: a.titre, description: a.description, prix: a.prix, etat: ETATS[a.etat], codePostal: a.codePostal, ville: a.ville,
+      titre: a.titre, description: a.description, prix: a.prix, etat: ETATS[a.etat], codePostal: a.codePostal, ville: a.ville, categorie: a.categorie,
       photos: photos.map(p => ({ nom: p.nom, type: p.type, donnees: p.octets.toString("base64") }))
     };
   }

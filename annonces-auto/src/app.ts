@@ -4,7 +4,7 @@ import { join } from "node:path";
 import express, { type NextFunction, type Request, type Response } from "express";
 import * as z from "zod/v4";
 import { type Config, RACINE } from "./config.js";
-import { ErreurUtilisateur, ETATS, PHOTOS_MAX } from "./modele.js";
+import { CATEGORIES, ErreurUtilisateur, ETATS, PHOTOS_MAX } from "./modele.js";
 import { pageConfidentialite } from "./confidentialite.js";
 import type { Service } from "./service.js";
 
@@ -142,7 +142,7 @@ export function creerApp(service: Service, config: Config) {
       service.plateformes(client(res)), stockage.annonces(client(res)), stockage.compte(client(res))
     ]);
     ouvrirSession(res, res.locals.acces); // prolongée à chaque visite : un compte sans lien ne doit pas se perdre
-    res.json({ plateformes, annonces, codePostal: compte.codePostal ?? "", ville: compte.ville ?? "", etats: ETATS, photosMax: PHOTOS_MAX, accordIA: Boolean(compte.accordIA) });
+    res.json({ plateformes, annonces, codePostal: compte.codePostal ?? "", ville: compte.ville ?? "", etats: ETATS, categories: CATEGORIES, photosMax: PHOTOS_MAX, accordIA: Boolean(compte.accordIA) });
   });
   app.post("/api/accord-ia", async (_req, res) => {
     await stockage.modifierCompte(client(res), c => { c.accordIA = new Date().toISOString(); });

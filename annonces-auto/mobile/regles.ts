@@ -29,7 +29,15 @@ export function injection(script: string, depot: unknown): string {
 if (!/(^|\\.)leboncoin\\.fr$/.test(location.hostname) || window.__photoAnnonce) return;
 window.__photoAnnonce = true;
 const depotAppli = ${JSON.stringify(depot)};
+const envoyer = m => window.ReactNativeWebView.postMessage(m);
+let affiche = "";
+const afficher = lignes => { const t = "panneau " + JSON.stringify(lignes); if (t !== affiche) { affiche = t; envoyer(t); } };
 const GM = {
+  panneau: (lignes, arreter) => {
+    window.__arreterPhotoAnnonce = arreter;
+    afficher(lignes);
+    return { ecrire: afficher, visible: v => { if (!v) afficher([]); } };
+  },
   getValue: async c => (c === "depot" ? depotAppli : undefined),
   setValue: async () => {},
   deleteValue: async c => { if (c === "depot") window.ReactNativeWebView.postMessage("fini"); },
@@ -53,7 +61,7 @@ setInterval(() => {
   if (titre !== etape) { etape = titre; window.ReactNativeWebView.postMessage("champ étape : " + titre); }
   for (const e of document.querySelectorAll("input, textarea, select, [role=combobox], [role=radio], [role=listbox]")) {
     const nom = [e.tagName, e.type, e.getAttribute("role"), e.name, e.placeholder, e.getAttribute("aria-label"), e.labels && e.labels[0] && e.labels[0].textContent,
-      e.type === "radio" && !(e.labels && e.labels.length) && e.parentElement && "près de : " + e.parentElement.textContent.trim().slice(0, 60)]
+      (e.type === "radio" || e.getAttribute("role") === "combobox") && !(e.labels && e.labels.length) && e.parentElement && "près de : " + e.parentElement.textContent.trim().slice(0, 60)]
       .filter(Boolean).join(" / ").slice(0, 140);
     if (vus.has(nom) || vus.size > 60 || e.type === "password") continue;
     vus.add(nom);

@@ -237,13 +237,15 @@ function relecture(a, prixSuggere, chercherPrix) {
     prix: el("input", { value: enTexte(a.prix), inputMode: "decimal", oninput: () => { prixSaisi = true; } }),
     codePostal: el("input", { value: a.codePostal ?? donnees.codePostal, inputMode: "numeric", maxLength: 5, autocomplete: "postal-code" }),
     ville: el("input", { value: a.ville ?? donnees.ville, maxLength: 60, autocomplete: "address-level2" }),
-    etat: el("select", {}, el("option", { value: "" }, "Choisir…"), Object.entries(donnees.etats).map(([v, t]) => el("option", { value: v }, t)))
+    etat: el("select", {}, el("option", { value: "" }, "Choisir…"), Object.entries(donnees.etats).map(([v, t]) => el("option", { value: v }, t))),
+    categorie: el("select", {}, el("option", { value: "" }, "Je choisirai sur le site"), donnees.categories.map(t => el("option", { value: t }, t)))
   };
   c.etat.value = a.etat ?? "";
+  c.categorie.value = a.categorie ?? "";
   const lire = () => ({
     titre: c.titre.value, description: c.description.value, etat: c.etat.value || undefined,
     prix: Number(c.prix.value.replace(/\s/g, "").replace(",", ".")) || undefined, codePostal: c.codePostal.value.trim() || undefined,
-    ville: c.ville.value.trim() || undefined
+    ville: c.ville.value.trim() || undefined, categorie: c.categorie.value || null
   });
   const enregistrer = () => api(`annonces/${a.ref}`, lire(), "PATCH");
 
@@ -305,6 +307,7 @@ function relecture(a, prixSuggere, chercherPrix) {
     a.avertissements.length > 0 && el("div", { className: "avis" }, "À vérifier :", el("ul", {}, a.avertissements.map(t => el("li", {}, t)))),
     champ("Titre", c.titre), champ("Description", c.description),
     champ("État", c.etat, "(vous en êtes responsable)"),
+    champ("Catégorie", c.categorie, "(pour leboncoin)"),
     champ("Prix (€)", c.prix), marche,
     el("div", { className: "deux" }, champ("Code postal", c.codePostal), champ("Ville", c.ville)),
     el("p", { className: "doux", style: "margin-top:6px" }, "Le lieu est retenu pour vos prochaines annonces."),
