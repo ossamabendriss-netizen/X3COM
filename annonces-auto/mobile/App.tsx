@@ -22,6 +22,7 @@ if (essai) clavier?.suivre(true);
 const envoyerJournal = () => Share.share({ message: [
   `Photo Annonce, essai ${Constants.expoConfig!.version}`, `${Platform.OS} ${Platform.Version}`,
   clavier ? `clavier : activé ${clavier.estActive()}, choisi ${clavier.estChoisi()}` : "clavier absent",
+  `partage direct de photos : ${clavier?.partagePossible().join(", ") || "aucun"}`,
   "--- appli", ...journal.slice(-80), "--- clavier", clavier?.journal() || "aucun champ touché"
 ].join("\n") });
 
@@ -38,7 +39,8 @@ async function enregistrerPhotos(photos: string[]) {
     const { granted } = await requestPermissionsAsync(true);
     if (!granted) throw new Error("Autorisez l'ajout de photos dans les réglages du téléphone.");
   }
-  for (const [i, donnees] of photos.entries()) {
+  // La galerie montre la plus récente d'abord : la photo principale est enregistrée en dernier
+  for (const [i, donnees] of [...photos.entries()].reverse()) {
     const fichier = new File(Paths.cache, `annonce-${Date.now()}-${i + 1}.jpg`);
     fichier.write(donnees, { encoding: "base64" });
     try { await Asset.create(fichier.uri); } finally { fichier.delete(); }

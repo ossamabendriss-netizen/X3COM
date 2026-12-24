@@ -12,6 +12,8 @@ type Clavier = {
   /** Version d'essai : note le type des champs touchés, jamais leur contenu. */
   suivre(actif: boolean): void;
   journal(): string;
+  /** Applications de vente installées qui acceptent des photos envoyées par « Partager ». */
+  partagePossible(): string[];
   ouvrirReglages(): void;
   choisir(): void;
 };

@@ -101,7 +101,7 @@ export function creerApp(service: Service, config: Config) {
       service.plateformes(client(res)), stockage.annonces(client(res)), stockage.compte(client(res))
     ]);
     ouvrirSession(res, res.locals.acces); // prolongée à chaque visite : un compte sans lien ne doit pas se perdre
-    res.json({ plateformes, annonces, codePostal: compte.codePostal ?? "", etats: ETATS, photosMax: PHOTOS_MAX, accordIA: Boolean(compte.accordIA) });
+    res.json({ plateformes, annonces, codePostal: compte.codePostal ?? "", ville: compte.ville ?? "", etats: ETATS, photosMax: PHOTOS_MAX, accordIA: Boolean(compte.accordIA) });
   });
   app.post("/api/accord-ia", async (_req, res) => {
     await stockage.modifierCompte(client(res), c => { c.accordIA = new Date().toISOString(); });

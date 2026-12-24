@@ -7,6 +7,7 @@ export interface Compte {
   id: string;
   accesHash: string;
   codePostal?: string;
+  ville?: string;
   ebay?: { refreshToken: string; expireLe: string };
   /** Choix mémorisés (conditions de vente eBay...) pour ne pas les redemander. */
   preferences: Record<string, string>;

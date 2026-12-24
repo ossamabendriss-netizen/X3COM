@@ -27,7 +27,8 @@ export const ChampsAnnonce = z.object({
   description: z.string().trim().min(10).max(DESCRIPTION_MAX).describe("Description honnête, défauts compris"),
   prix: z.number().positive().max(100_000).describe("Prix en euros"),
   etat: z.enum(CLES_ETATS).describe("État réel de l'objet"),
-  codePostal: z.string().regex(/^\d{5}$/, "code postal à 5 chiffres").describe("Code postal français")
+  codePostal: z.string().regex(/^\d{5}$/, "code postal à 5 chiffres").describe("Code postal français"),
+  ville: z.string().trim().max(60).optional().describe("Ville où se trouve l'objet")
 });
 export type ChampsAnnonce = z.infer<typeof ChampsAnnonce>;
 

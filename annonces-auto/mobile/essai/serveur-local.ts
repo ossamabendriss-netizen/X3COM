@@ -7,9 +7,9 @@ import { ASSISTEES } from "../../src/plateformes/assistees.js";
 import { calculerPrix } from "../../src/prix.js";
 
 type Locale = Annonce & { images: string[] };
-interface Memoire { annonces: Locale[]; codePostal: string; cle: string }
+interface Memoire { annonces: Locale[]; codePostal: string; ville: string; cle: string }
 
-const memoire: Memoire = { annonces: [], codePostal: "", cle: "" };
+const memoire: Memoire = { annonces: [], codePostal: "", ville: "", cle: "" };
 try { Object.assign(memoire, JSON.parse(localStorage.getItem("essai") ?? "{}")); } catch { /* première ouverture */ }
 const garder = () => {
   // Les photos sont lourdes : au besoin, les plus anciennes annonces sont oubliées au prochain lancement
@@ -63,10 +63,10 @@ async function avecIA<T>(action: (ia: IAClaude) => Promise<T>): Promise<T> {
 
 async function repondre(methode: string, chemin: string, corps: any): Promise<unknown> {
   if (chemin === "accueil") {
-    return { plateformes: PLATEFORMES, annonces: memoire.annonces.map(vue), codePostal: memoire.codePostal, etats: ETATS, photosMax: PHOTOS_MAX, accordIA: Boolean(memoire.cle) };
+    return { plateformes: PLATEFORMES, annonces: memoire.annonces.map(vue), codePostal: memoire.codePostal, ville: memoire.ville, etats: ETATS, photosMax: PHOTOS_MAX, accordIA: Boolean(memoire.cle) };
   }
   if (chemin === "accord-ia") { memoire.cle = await demanderCle(); garder(); return { ok: true }; }
-  if (chemin === "compte") { Object.assign(memoire, { annonces: [], codePostal: "", cle: "" }); garder(); return { ok: true }; }
+  if (chemin === "compte") { Object.assign(memoire, { annonces: [], codePostal: "", ville: "", cle: "" }); garder(); return { ok: true }; }
   if (chemin === "annonces") {
     const a: Locale = {
       ref: "t" + Date.now(), creeeLe: new Date().toISOString(), images: corps.photos,
@@ -82,7 +82,7 @@ async function repondre(methode: string, chemin: string, corps: any): Promise<un
     const r = ChampsAnnonce.partial().safeParse(corps);
     if (!r.success) throw new ErreurUtilisateur("À corriger : " + r.error.issues.map(i => `${i.path.join(".")} (${i.message})`).join(", "));
     Object.assign(a, r.data);
-    if (r.data.codePostal) memoire.codePostal = r.data.codePostal;
+    if (r.data.codePostal) Object.assign(memoire, { codePostal: r.data.codePostal, ville: r.data.ville ?? "" });
     garder();
     return vue(a);
   }
@@ -111,7 +111,7 @@ async function repondre(methode: string, chemin: string, corps: any): Promise<un
   if (verbe === "lien") return {
     url: a.publications[p.id]?.url,
     depot: {
-      titre: complete.titre, description: complete.description, prix: complete.prix, etat: ETATS[complete.etat], codePostal: complete.codePostal,
+      titre: complete.titre, description: complete.description, prix: complete.prix, etat: ETATS[complete.etat], codePostal: complete.codePostal, ville: complete.ville,
       photos: a.images.map((donnees, i) => ({ nom: a.photos[i], type: "image/jpeg", donnees }))
     }
   };

@@ -4,7 +4,7 @@ import android.text.InputType
 import android.view.inputmethod.EditorInfo
 
 /** Applications de vente où un champ touché se remplit sans appuyer sur une touche. */
-private val APPLIS_DE_VENTE = setOf("fr.vinted", "com.facebook.katana")
+internal val APPLIS_DE_VENTE = setOf("fr.vinted", "com.facebook.katana")
 private val HORS_SUJET = Regex("recherch|search|comment|messag|répon|marque|brand|mail|passe|password|code|adresse|téléphone", RegexOption.IGNORE_CASE)
 private val INDICES = listOf(
   "description" to Regex("descri|décri", RegexOption.IGNORE_CASE),

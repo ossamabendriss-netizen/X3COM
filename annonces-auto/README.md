@@ -7,7 +7,7 @@ Utilisable dans le navigateur, ou comme application Android et iPhone : voir [mo
 | Plateforme | Ce que fait l'outil | Ce que fait le vendeur |
 |---|---|---|
 | **eBay** | Met l'annonce en ligne par l'API officielle, et la retire quand l'objet est vendu | Connecte son compte une fois, répond aux questions obligatoires |
-| **leboncoin** | Ouvre le site et remplit photos, titre, description et prix | Se connecte sur leboncoin, choisit catégorie, état et lieu, **valide lui-même** |
+| **leboncoin** | Ouvre le site et remplit photos, titre, description, prix, état et lieu | Se connecte sur leboncoin, choisit la catégorie, **valide lui-même** |
 | **Vinted, Facebook Marketplace, Vestiaire Collective, Beebs, ParuVendu, Etsy, autre site** | Prépare photos, titre, description et prix, et ouvre le site | Sur Android : touche un champ, le texte s'écrit. Ailleurs : colle chaque texte. Puis valide |
 
 Vinted interdit tout logiciel externe sur son site et Facebook les accès automatisés : un script y ferait risquer la suspension du compte du vendeur, l'outil n'en utilise donc pas.
@@ -25,7 +25,7 @@ Publication entièrement automatique, par les voies officielles :
 
 Rakuten France a fermé sa place de marché.
 
-leboncoin n'a pas d'API publique de dépôt, et ses conditions interdisent d'utiliser le site pour le compte d'autrui. Le script travaille donc dans le navigateur du vendeur, sur son propre compte. Il ne voit pas le mot de passe, ne clique sur aucun bouton et ne contourne aucune vérification. Les professionnels qui veulent un dépôt entièrement automatique peuvent demander à leboncoin l'import de catalogue (« Offre Agilité »).
+leboncoin n'a pas d'API publique de dépôt, et ses conditions interdisent d'utiliser le site pour le compte d'autrui. Le script travaille donc dans le navigateur du vendeur, sur son propre compte. Il ne voit pas le mot de passe, choisit seulement l'état et le lieu dans les listes, n'appuie jamais sur « Déposer » et ne contourne aucune vérification. Les professionnels qui veulent un dépôt entièrement automatique peuvent demander à leboncoin l'import de catalogue (« Offre Agilité »).
 
 ## Installer
 

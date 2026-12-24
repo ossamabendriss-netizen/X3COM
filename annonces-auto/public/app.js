@@ -236,12 +236,14 @@ function relecture(a, prixSuggere, chercherPrix) {
     description: el("textarea", { value: a.description ?? "", maxLength: 3500 }),
     prix: el("input", { value: enTexte(a.prix), inputMode: "decimal", oninput: () => { prixSaisi = true; } }),
     codePostal: el("input", { value: a.codePostal ?? donnees.codePostal, inputMode: "numeric", maxLength: 5, autocomplete: "postal-code" }),
+    ville: el("input", { value: a.ville ?? donnees.ville, maxLength: 60, autocomplete: "address-level2" }),
     etat: el("select", {}, el("option", { value: "" }, "Choisir…"), Object.entries(donnees.etats).map(([v, t]) => el("option", { value: v }, t)))
   };
   c.etat.value = a.etat ?? "";
   const lire = () => ({
     titre: c.titre.value, description: c.description.value, etat: c.etat.value || undefined,
-    prix: Number(c.prix.value.replace(/\s/g, "").replace(",", ".")) || undefined, codePostal: c.codePostal.value.trim() || undefined
+    prix: Number(c.prix.value.replace(/\s/g, "").replace(",", ".")) || undefined, codePostal: c.codePostal.value.trim() || undefined,
+    ville: c.ville.value.trim() || undefined
   });
   const enregistrer = () => api(`annonces/${a.ref}`, lire(), "PATCH");
 
@@ -291,7 +293,9 @@ function relecture(a, prixSuggere, chercherPrix) {
     a.avertissements.length > 0 && el("div", { className: "avis" }, "À vérifier :", el("ul", {}, a.avertissements.map(t => el("li", {}, t)))),
     champ("Titre", c.titre), champ("Description", c.description),
     champ("État", c.etat, "(vous en êtes responsable)"),
-    el("div", { className: "deux" }, champ("Prix (€)", c.prix), champ("Code postal", c.codePostal)), marche,
+    champ("Prix (€)", c.prix), marche,
+    el("div", { className: "deux" }, champ("Code postal", c.codePostal), champ("Ville", c.ville)),
+    el("p", { className: "doux", style: "margin-top:6px" }, "Le lieu est retenu pour vos prochaines annonces."),
     el("h3", {}, "Où la publier ?"), applis.filter(estVisible),
     el("details", {}, el("summary", {}, "Autres sites"), applis.filter(l => !estVisible(l))),
     bouton("Publier", async () => {

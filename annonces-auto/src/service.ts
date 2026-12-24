@@ -81,13 +81,14 @@ export class Service {
     const photos = await this.stockage.lirePhotos(client, annonce);
     await this.compterIA(client);
     const b = await this.ia.rediger(photos, note);
-    const { codePostal } = await this.stockage.compte(client);
+    const { codePostal, ville } = await this.stockage.compte(client);
     const maj = await this.stockage.modifierAnnonce(client, ref, a => {
       a.titre = b.titre.slice(0, TITRE_MAX).trim();
       a.description = b.description.slice(0, DESCRIPTION_MAX).trim();
       a.etat = b.etat;
       a.avertissements = b.avertissements;
       if (codePostal) a.codePostal = codePostal;
+      if (ville) a.ville = ville;
     });
     // Le prix reste une suggestion : il n'est enregistré que lorsque le vendeur le valide
     return { ...maj, prixSuggere: b.prixSuggere };
@@ -105,8 +106,8 @@ export class Service {
   async modifier(client: string, ref: string, m: Modifications): Promise<Annonce> {
     const r = ChampsAnnonce.partial().safeParse(m);
     if (!r.success) throw new ErreurUtilisateur("À corriger : " + r.error.issues.map(i => `${i.path.join(".")} (${i.message})`).join(", "));
-    const { codePostal } = r.data;
-    if (codePostal) await this.stockage.modifierCompte(client, c => { c.codePostal = codePostal; });
+    const { codePostal, ville } = r.data;
+    if (codePostal) await this.stockage.modifierCompte(client, c => { c.codePostal = codePostal; c.ville = ville; });
     return this.stockage.modifierAnnonce(client, ref, a => Object.assign(a, r.data));
   }
 
@@ -174,7 +175,7 @@ export class Service {
     const a = exigerComplete(await this.stockage.annonce(d.client, d.ref));
     const photos = await this.stockage.lirePhotos(d.client, a);
     return {
-      titre: a.titre, description: a.description, prix: a.prix, etat: ETATS[a.etat], codePostal: a.codePostal,
+      titre: a.titre, description: a.description, prix: a.prix, etat: ETATS[a.etat], codePostal: a.codePostal, ville: a.ville,
       photos: photos.map(p => ({ nom: p.nom, type: p.type, donnees: p.octets.toString("base64") }))
     };
   }

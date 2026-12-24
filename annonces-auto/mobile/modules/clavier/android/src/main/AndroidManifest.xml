@@ -1,4 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <queries>
+    <package android:name="fr.vinted" />
+    <package android:name="com.facebook.katana" />
+  </queries>
   <application>
     <service
       android:name=".ServiceClavier"

@@ -44,6 +44,12 @@ class ModuleClavier : Module() {
       contexte.getSharedPreferences(TEXTES, Context.MODE_PRIVATE).edit().putBoolean(SUIVI, actif).apply()
     }
     Function("journal") { contexte.getSharedPreferences(TEXTES, Context.MODE_PRIVATE).getString(JOURNAL, "") }
+    Function("partagePossible") {
+      APPLIS_DE_VENTE.flatMap { appli ->
+        contexte.packageManager.queryIntentActivities(Intent(Intent.ACTION_SEND_MULTIPLE).setType("image/*").setPackage(appli), 0)
+          .map { "$appli ${it.activityInfo.name.substringAfterLast('.')}" }
+      }
+    }
     Function("estActive") { claviers.enabledInputMethodList.any { it.packageName == contexte.packageName } }
     Function("estChoisi") { estChoisi() }
     Function("ouvrirReglages") {
