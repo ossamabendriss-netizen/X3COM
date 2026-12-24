@@ -1,3 +1,5 @@
+import { resumeSuivi, tableauSuivi } from "./suivi.js";
+
 const $ = id => document.getElementById(id);
 const ecran = $("ecran");
 let donnees; // plateformes, annonces, codePostal, etats, photosMax
@@ -23,7 +25,7 @@ function el(balise, attributs = {}, ...enfants) {
 const bouton = (texte, action, principal) => el("button", { type: "button", className: "bouton" + (principal ? " principal" : ""), onclick: action }, texte);
 
 function afficher(...contenu) {
-  ecran.replaceChildren(...contenu.flat().filter(Boolean));
+  ecran.replaceChildren(...contenu.flat(2).filter(Boolean));
   $("retour").hidden = !ecran.querySelector("[data-retour]");
   scrollTo(0, 0);
 }
@@ -36,6 +38,9 @@ function dire(texte) {
   clearTimeout(minuteur);
   minuteur = setTimeout(() => { $("message").hidden = true; }, 7000);
 }
+
+// Un message lu ne suit pas le vendeur d'un écran à l'autre
+addEventListener("click", () => { $("message").hidden = true; }, true);
 
 async function api(chemin, corps, methode) {
   let r;
@@ -72,11 +77,21 @@ async function accueil() {
     el("p", {}, "Prenez-le en photo : l'annonce est rédigée pour vous."),
     selecteurPhotos("Prendre une photo", true, true),
     selecteurPhotos("Choisir dans la galerie", false),
-    donnees.annonces.length > 0 && el("h3", {}, "Mes annonces"),
-    donnees.annonces.map(carteAnnonce),
+    donnees.annonces.length > 0 && [el("h3", {}, "Mes annonces"), el("p", { className: "doux" }, resumeSuivi(donnees.annonces)),
+      donnees.annonces.map(carteAnnonce), bouton("Exporter le suivi", exporterSuivi)],
     el("p", { className: "pied" }, el("a", { href: "/confidentialite" }, "Confidentialité"),
       el("button", { type: "button", onclick: supprimerCompte }, "Supprimer mon compte"))
   );
+}
+
+/** Fichier de suivi : partagé dans l'appli, téléchargé dans le navigateur. */
+function exporterSuivi() {
+  const nom = `suivi-annonces-${new Date().toLocaleDateString("sv-SE")}.csv`, texte = tableauSuivi(donnees);
+  if (dansAppli) return demanderAppli("suivi", { nom, texte });
+  const lien = el("a", { href: URL.createObjectURL(new Blob([texte], { type: "text/csv;charset=utf-8" })), download: nom });
+  lien.click();
+  setTimeout(() => URL.revokeObjectURL(lien.href), 10000);
+  dire("Suivi téléchargé. Il s'ouvre dans Excel ou Google Sheets.");
 }
 
 async function bienvenue() {
@@ -258,7 +273,7 @@ function relecture(a, prixSuggere, chercherPrix) {
     const case_ = el("input", { type: "checkbox", value: p.id, disabled: Boolean(p.indisponible), checked: !p.indisponible && sitesHabituels().includes(p.id) });
     return el("label", { className: "choix" }, case_,
       el("span", {}, p.nom, el("small", {}, p.indisponible?.raison ?? (deja && p.mode === "automatique" ? "Déjà en ligne : sera mise à jour"
-        : [p.conseil, p.mode === "automatique" ? "Mise en ligne automatique" : p.remplissage ? "Remplie pour vous, vous validez sur le site" : p.id !== "autre" && "Prête à coller, vous validez sur le site"].filter(Boolean).join(". ")))),
+        : [p.conseil, p.mode === "automatique" ? "Mise en ligne automatique" : p.remplissage ? "Remplie pour vous, vous validez" : p.id !== "autre" && (avecClavier ? "Textes écrits au toucher, vous validez" : "Prête à coller, vous validez")].filter(Boolean).join(". ")))),
       p.indisponible?.connexion && el("a", { href: p.indisponible.connexion, onclick: async e => {
         e.preventDefault();
         // Le brouillon est gardé pendant l'aller-retour sur eBay, même incomplet
@@ -267,6 +282,9 @@ function relecture(a, prixSuggere, chercherPrix) {
       } }, "Connecter"));
   });
 
+  // Les sites les plus utilisés et ceux déjà cochés ; les autres sont repliés
+  const estVisible = l => { const i = l.querySelector("input"); return i.checked || ["ebay", "leboncoin", "vinted", "facebook"].includes(i.value); };
+
   afficher(
     titre("Relisez votre annonce"),
     el("div", { className: "photos" }, a.photos.map(n => el("div", {}, el("img", { src: `/api/annonces/${a.ref}/photos/${n}`, alt: "" })))),
@@ -274,7 +292,8 @@ function relecture(a, prixSuggere, chercherPrix) {
     champ("Titre", c.titre), champ("Description", c.description),
     champ("État", c.etat, "(vous en êtes responsable)"),
     el("div", { className: "deux" }, champ("Prix (€)", c.prix), champ("Code postal", c.codePostal)), marche,
-    el("h3", {}, "Où la publier ?"), applis,
+    el("h3", {}, "Où la publier ?"), applis.filter(estVisible),
+    el("details", {}, el("summary", {}, "Autres sites"), applis.filter(l => !estVisible(l))),
     bouton("Publier", async () => {
       const choisies = applis.map(l => l.querySelector("input")).filter(i => i.checked).map(i => i.value);
       if (choisies.length === 0) return dire("Choisissez au moins une application.");
@@ -339,42 +358,42 @@ async function publierSur(a, restantes, resultats) {
 }
 
 function bilan(a, resultats) {
-  enChaine(a, resultats.filter(r => r.publication?.statut === "a_deposer"));
-  const suite = el("div", { id: "suite" });
-  afficher(titre("Résultat"), suite, resultats.map(({ p, publication, erreur }) => {
+  const cartes = resultats.map(({ p, publication, erreur }) => {
     if (erreur) return el("div", { className: "carte" }, el("strong", {}, p.nom), el("p", { className: "erreur" }, erreur), bouton("Corriger l'annonce", () => relecture(a, null)));
     if (publication.statut === "en_ligne") return el("div", { className: "carte" }, el("strong", {}, `En ligne sur ${p.nom}`),
       el("a", { className: "bouton", href: publication.url, target: "_blank", rel: "noopener" }, "Voir l'annonce"));
     return depotAssiste(a, p, publication);
-  }), bouton("Terminé", accueil));
+  });
+  const enchaines = avecClavier ? resultats.filter(r => r.publication?.statut === "a_deposer" && r.publication.url) : [];
+  if (enchaines.length === 0) return afficher(titre("Résultat"), cartes, bouton("Terminé", accueil));
+  // Une seule question à l'écran ; le détail par site reste accessible
+  const suite = el("div", { "aria-live": "polite" });
+  const simples = cartes.filter((_, i) => !enchaines.includes(resultats[i]));
+  const detail = el("details", {}, el("summary", {}, "Copier les textes ou voir chaque site"), cartes.filter(c => !simples.includes(c)));
+  afficher(titre("Publication"), suite, simples, detail);
+  enChaine(a, enchaines, suite);
 }
 
-let auRetour; // que faire quand le vendeur revient d'un site
-addEventListener("retour-appli", () => auRetour?.());
-
 /** Dans l'appli Android, les sites s'ouvrent l'un après l'autre sans repasser par la liste. */
-function enChaine(a, depots) {
-  auRetour = undefined;
-  const file = avecClavier ? depots.filter(d => d.publication.url) : [];
+function enChaine(a, depots, zone) {
   const ouvrir = i => {
-    const { p } = file[i], suivant = file[i + 1]?.p;
-    auRetour = () => {
-      const zone = $("suite");
-      if (!zone) return;
-      const avancer = async enLigne => {
-        if (enLigne && !await patienter("Enregistrement…", () => api(`annonces/${a.ref}/${p.id}/confirmer`, {}))) return;
-        zone.replaceChildren();
-        if (suivant) ouvrir(i + 1); else { await accueil(); dire("C'est fini. Marquez l'objet « Vendu » quand il est parti."); }
-      };
-      zone.replaceChildren(el("div", { className: "carte" }, el("strong", {}, `Publiée sur ${p.nom} ?`),
-        bouton(suivant ? `Oui, passer à ${suivant.nom}` : "Oui, terminer", () => avancer(true), true),
-        bouton(suivant ? `Non, passer à ${suivant.nom}` : "Non, terminer", () => avancer(false)),
-        bouton(`Rouvrir ${p.nom}`, () => ouvrir(i))));
-      scrollTo(0, 0);
+    const { p, publication } = depots[i], suivant = depots[i + 1]?.p;
+    const avancer = async enLigne => {
+      if (enLigne && !await patienter("Enregistrement…", () => api(`annonces/${a.ref}/${p.id}/confirmer`, {}))) return;
+      if (suivant) return ouvrir(i + 1);
+      await accueil();
+      dire("C'est fini. Marquez l'objet « Vendu » quand il est parti.");
     };
-    envoyerSur(a, p, file[i].publication);
+    zone.replaceChildren(el("div", { className: "carte" },
+      depots.length > 1 && el("p", { className: "doux" }, `Site ${i + 1} sur ${depots.length}`),
+      el("h3", { style: "margin-top:0" }, `Annonce publiée sur ${p.nom} ?`),
+      bouton(suivant ? `Oui, ouvrir ${suivant.nom}` : "Oui, terminer", () => avancer(true), true),
+      bouton(suivant ? `Non, ouvrir ${suivant.nom}` : "Non, terminer", () => avancer(false)),
+      bouton(`Rouvrir ${p.nom}`, () => envoyerSur(a, p, publication))));
+    scrollTo(0, 0);
+    envoyerSur(a, p, publication);
   };
-  if (file.length) ouvrir(0);
+  ouvrir(0);
 }
 
 const photosEnBase64 = a => Promise.all(a.photos.map(async n => enBase64(await (await fetch(`/api/annonces/${a.ref}/photos/${n}`)).blob())));

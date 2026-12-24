@@ -21,7 +21,7 @@ const garder = () => {
 const vue = ({ images: _, ...a }: Locale) => a;
 const photosDe = (a: Locale): Photo[] => a.images.map(b64 => ({ type: "image/jpeg", octets: { toString: () => b64 } as unknown as Buffer }));
 const PLATEFORMES = [
-  { id: "ebay", nom: "eBay", mode: "automatique", indisponible: { raison: "Pas dans la version de test : la connexion eBay a besoin du service hébergé" } },
+  { id: "ebay", nom: "eBay", mode: "automatique", indisponible: { raison: "Indisponible dans cette version de test" } },
   ...ASSISTEES.map(({ id, nom, mode, remplissage, conseil }) => ({ id, nom, mode, remplissage, conseil }))
 ];
 

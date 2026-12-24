@@ -251,3 +251,20 @@ test("version d'essai : la page embarquée est à jour", async () => {
   const { html } = JSON.parse(await readFile(new URL("../mobile/page-essai.json", import.meta.url), "utf8"));
   assert.equal(html, await pageEssai(), "relancer « npm run script » dans mobile/");
 });
+
+test("suivi exporté : une ligne par site, sans formule ni colonne cassée", async () => {
+  const { tableauSuivi, resumeSuivi } = await import(new URL("../public/suivi.js", import.meta.url).href);
+  const base = { prix: 25.5, etat: "bon", creeeLe: "2026-12-24T10:00:00Z" }, date = "2026-12-24T10:00:00Z";
+  const annonces = [
+    { ...base, titre: '=SOMME(A1);"x"', publications: { vinted: { statut: "en_ligne", date }, ebay: { statut: "en_ligne", date, url: "https://www.ebay.fr/itm/1" } } },
+    { ...base, titre: "Lampe", vendue: true, publications: { vinted: { statut: "a_deposer", date } } },
+    { creeeLe: date, publications: {} }
+  ];
+  const csv: string = tableauSuivi({ annonces, plateformes: [{ id: "vinted", nom: "Vinted" }, { id: "ebay", nom: "eBay" }], etats: { bon: "Bon état" } });
+  const lignes = csv.trimEnd().split("\r\n");
+  assert.equal(csv.charCodeAt(0), 0xfeff);
+  assert.equal(lignes.length, 5);
+  assert.equal(lignes[2], `"'=SOMME(A1);""x""";"25,5";"Bon état";"24/12/2026";"eBay";"En ligne";"24/12/2026";"https://www.ebay.fr/itm/1";"Non"`);
+  assert.match(lignes[4]!, /^"Brouillon";"";"";.*"Pas encore publiée"/);
+  assert.equal(resumeSuivi(annonces), "1 en ligne · 1 vendu");
+});

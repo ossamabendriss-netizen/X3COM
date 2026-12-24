@@ -64,6 +64,10 @@ L'IA cherche sur le web des offres du même objet, dans le même état. Le prix 
 
 eBay est exclu de cette recherche : la licence de son API interdit de se servir de ses contenus pour suggérer des prix. Chaque recherche de prix est facturée par Anthropic, en plus de la rédaction.
 
+### Suivi
+
+« Exporter le suivi », sur l'accueil, produit un fichier CSV pour Excel ou Google Sheets : une ligne par article et par site, avec prix, statut, date, lien et « Vendu ». Sauf sur eBay, le statut « En ligne » est celui que le vendeur a confirmé : l'outil n'interroge pas les sites.
+
 ## Configurer eBay
 
 1. Créer un compte sur <https://developer.ebay.com>, puis un jeu de clés. Commencer par **Sandbox** (essais, aucune vraie annonce).

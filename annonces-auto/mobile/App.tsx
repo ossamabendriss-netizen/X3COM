@@ -2,6 +2,7 @@ import * as Clipboard from "expo-clipboard";
 import Constants from "expo-constants";
 import { File, Paths } from "expo-file-system";
 import { Asset, requestPermissionsAsync } from "expo-media-library";
+import { shareAsync } from "expo-sharing";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, AppState, BackHandler, Linking, Modal, Platform, Pressable, Share, StyleSheet, Text, View } from "react-native";
@@ -28,7 +29,7 @@ const VERT = "#14532d";
 const DEPOT = "https://www.leboncoin.fr/deposer-une-annonce";
 
 type Demande = { type: "copier"; texte: string } | { type: "photos"; photos: string[] } | { type: "leboncoin"; url: string; depot?: unknown }
-  | { type: "erreur"; texte: string }
+  | { type: "erreur"; texte: string } | { type: "suivi"; nom: string; texte: string }
   | { type: "remplir"; nom: string; url: string; photos: string[]; textes: Textes };
 
 async function enregistrerPhotos(photos: string[]) {
@@ -52,7 +53,6 @@ async function clavierChoisi() {
 
 type Remplir = Extract<Demande, { type: "remplir" }>;
 let enAttente: Remplir | undefined; // reprise automatique une fois le clavier activé
-let ailleurs = false; // le vendeur est parti sur un site
 
 async function remplirAilleurs(d: Remplir) {
   if (!d.url.startsWith("https://")) return;
@@ -70,7 +70,6 @@ async function remplirAilleurs(d: Remplir) {
     if (!await clavierChoisi()) throw new Error("Choisissez « Photo Annonce » dans la liste des claviers, puis réessayez.");
   }
   await Linking.openURL(d.url);
-  ailleurs = true;
 }
 
 function Contenu() {
@@ -81,15 +80,11 @@ function Contenu() {
   const [ouvert, setOuvert] = useState(false);
   const aInjecter = useMemo(() => (depot ? injection(script, depot) + (essai ? RELEVE : "") : undefined), [depot]);
 
-  const prevenirRetour = () => page.current?.injectJavaScript('dispatchEvent(new Event("retour-appli")); true;');
-  const fermerLeboncoin = () => { setOuvert(false); prevenirRetour(); };
-
   useEffect(() => {
     const ecoute = AppState.addEventListener("change", etat => {
-      if (etat !== "active") return;
-      if (enAttente && clavier?.estActive()) {
+      if (etat === "active" && enAttente && clavier?.estActive()) {
         remplirAilleurs(enAttente).catch(e => Alert.alert("Action impossible", e instanceof Error ? e.message : "Réessayez."));
-      } else if (ailleurs) { ailleurs = false; prevenirRetour(); }
+      }
     });
     return () => ecoute.remove();
   }, []);
@@ -119,11 +114,16 @@ function Contenu() {
     if (!essai && !nativeEvent.url.startsWith(serveur + "/")) return;
     try {
       const d = JSON.parse(nativeEvent.data) as Demande;
-      noter(d.type === "erreur" ? `ERREUR page : ${d.texte}` : `demande ${d.type}${"nom" in d ? " " + d.nom : ""}`);
+      noter(d.type === "erreur" ? `ERREUR page : ${d.texte}` : `demande ${d.type}${d.type === "remplir" ? " " + d.nom : ""}`);
       if (d.type === "copier") await Clipboard.setStringAsync(d.texte);
       if (d.type === "photos") {
         await enregistrerPhotos(d.photos);
         Alert.alert("Photos enregistrées", "Vous les trouverez dans la galerie du téléphone.");
+      }
+      if (d.type === "suivi" && /^[\w-]+\.csv$/.test(d.nom)) {
+        const fichier = new File(Paths.cache, d.nom);
+        fichier.write(d.texte);
+        await shareAsync(fichier.uri, { mimeType: "text/csv", UTI: "public.comma-separated-values-text", dialogTitle: "Exporter le suivi" });
       }
       if (d.type === "remplir") await remplirAilleurs(d);
       if (d.type === "leboncoin") await ouvrirLeboncoin(d.url, d.depot);
@@ -165,11 +165,11 @@ function Contenu() {
           </View>
         )}
       />
-      <Modal visible={ouvert} animationType="slide" onRequestClose={fermerLeboncoin}>
+      <Modal visible={ouvert} animationType="slide" onRequestClose={() => setOuvert(false)}>
         <SafeAreaProvider>
           <SafeAreaView style={s.haut} edges={["top"]}>
             <View style={s.barre}>
-              <Pressable accessibilityRole="button" style={s.fermer} onPress={fermerLeboncoin}><Text style={s.boutonTexte}>Retour à l'appli</Text></Pressable>
+              <Pressable accessibilityRole="button" style={s.fermer} onPress={() => setOuvert(false)}><Text style={s.boutonTexte}>Retour à l'appli</Text></Pressable>
               <Text style={s.site}>leboncoin.fr</Text>
             </View>
             {ouvert && (
