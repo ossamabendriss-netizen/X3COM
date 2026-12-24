@@ -66,7 +66,7 @@ eBay est exclu de cette recherche : la licence de son API interdit de se servir 
 
 ### Suivi
 
-« Exporter le suivi », sur l'accueil, produit un fichier CSV pour Excel ou Google Sheets : une ligne par article et par site, avec prix, statut, date, lien et « Vendu ». Sauf sur eBay, le statut « En ligne » est celui que le vendeur a confirmé : l'outil n'interroge pas les sites.
+« Exporter le suivi », sur l'accueil, produit un fichier CSV pour Excel ou Google Sheets : une ligne par article et par site, avec prix, statut, date, lien et « Vendu ». Sauf sur eBay et Shopify, le statut « En ligne » est celui que le vendeur a confirmé : l'outil n'interroge pas les sites.
 
 ## Configurer eBay
 
@@ -78,6 +78,19 @@ eBay est exclu de cette recherche : la licence de son API interdit de se servir 
 Chaque vendeur doit avoir créé une fois, dans son compte eBay, ses conditions de vente : livraison, paiement et retours.
 
 En Sandbox, les catégories proposées par eBay sont fantaisistes. C'est normal.
+
+## Configurer Shopify
+
+1. Sur <https://dev.shopify.com>, créer une application **autonome** (non intégrée à l'administration Shopify).
+2. Autoriser l'adresse de redirection `BASE_URL/shopify/retour`, en https.
+3. Copier l'identifiant et le secret dans `SHOPIFY_CLIENT_ID` et `SHOPIFY_CLIENT_SECRET`.
+4. Choisir le mode de distribution. Pour servir plusieurs vendeurs, Shopify exige une distribution publique, avec examen de l'application.
+
+Le vendeur connecte sa boutique une fois. Chaque objet y devient un produit en un seul exemplaire, avec l'étiquette « Neuf » ou « Occasion » ; il est archivé quand l'objet est marqué « Vendu ». Le poids n'est pas renseigné : à compléter dans Shopify si les frais de port en dépendent.
+
+## Amazon
+
+Amazon accepte l'occasion, sauf les vêtements (neufs seulement, compte professionnel) et les objets en panne. D'autres catégories demandent son accord. Le produit doit en général exister dans son catalogue. L'API officielle est réservée aux comptes vendeurs professionnels : l'outil ouvre donc l'espace vendeur et prépare les textes. Un `Connecteur` par API reste possible pour un vendeur professionnel.
 
 ## Activer le remplissage leboncoin (une fois par téléphone)
 
@@ -102,9 +115,9 @@ claude mcp add leboncoin-karim -- node "$PWD/dist/mcp.js" --client karim --plate
 claude mcp add vinted-karim    -- node "$PWD/dist/mcp.js" --client karim --plateforme vinted
 ```
 
-Plateformes : `ebay`, `leboncoin`, `vinted`, `facebook`, `vestiaire`, `beebs`, `paruvendu`, `etsy`, `autre`. Seul eBay met en ligne tout seul.
+Plateformes : `ebay`, `leboncoin`, `vinted`, `facebook`, `shopify`, `amazon`, `vestiaire`, `beebs`, `paruvendu`, `etsy`, `autre`. Seuls eBay et Shopify mettent en ligne tout seuls.
 
-Outils : `…_lister`, `…_creer`, `…_preparer`, `…_publier`, `…_marquer_vendu`, et `…_confirmer_depot` (toutes sauf eBay). Ces serveurs lisent le même `.env` et les mêmes annonces que l'appli : ils tournent sur la même machine. Le client connecte d'abord son compte eBay dans l'appli.
+Outils : `…_lister`, `…_creer`, `…_preparer`, `…_publier`, `…_marquer_vendu`, et `…_confirmer_depot` (toutes sauf eBay et Shopify). Ces serveurs lisent le même `.env` et les mêmes annonces que l'appli : ils tournent sur la même machine. Le client connecte d'abord son compte eBay dans l'appli.
 
 ## Ajouter une plateforme
 

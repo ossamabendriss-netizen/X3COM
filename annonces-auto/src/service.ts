@@ -5,6 +5,7 @@ import { type Annonce, ChampsAnnonce, DESCRIPTION_MAX, ErreurUtilisateur, ETATS,
 import { Ebay } from "./plateformes/ebay.js";
 import { EbayApi } from "./plateformes/ebay-api.js";
 import { ASSISTEES, LIEN_DEPOT_LEBONCOIN } from "./plateformes/assistees.js";
+import { Shopify } from "./plateformes/shopify.js";
 import type { Connecteur, Question } from "./plateformes/types.js";
 import { calculerPrix, type PrixMarche } from "./prix.js";
 import { Stockage } from "./stockage.js";
@@ -15,6 +16,7 @@ export type Modifications = Partial<ChampsAnnonce>;
 export class Service {
   readonly stockage: Stockage;
   readonly ebayApi: EbayApi;
+  readonly shopify: Shopify;
   readonly connecteurs: Map<string, Connecteur>;
   private enCours = new Set<string>();
   private aujourdhui = { jour: "", ia: 0, inscriptions: 0 };
@@ -23,8 +25,9 @@ export class Service {
   constructor(private config: Config, private ia?: IA) {
     this.stockage = new Stockage(config.donnees);
     this.ebayApi = new EbayApi(config.ebay, this.stockage);
+    this.shopify = new Shopify(config.shopify, config.baseUrl, this.stockage);
     // Nouvelle plateforme : une ligne dans assistees.ts, ou un Connecteur complet ajouté ici
-    this.connecteurs = new Map([new Ebay(this.ebayApi, this.stockage), ...ASSISTEES].map((c: Connecteur) => [c.id, c]));
+    this.connecteurs = new Map([new Ebay(this.ebayApi, this.stockage), this.shopify, ...ASSISTEES].map((c: Connecteur) => [c.id, c]));
   }
 
   connecteur(id: string): Connecteur {
@@ -58,6 +61,7 @@ export class Service {
   async supprimerCompte(client: string) {
     await this.stockage.supprimerCompte(client);
     this.ebayApi.oublier(client);
+    this.shopify.oublier(client);
     for (const [k, d] of this.depots) if (d.client === client) this.depots.delete(k);
   }
 

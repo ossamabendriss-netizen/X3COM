@@ -275,10 +275,10 @@ function relecture(a, prixSuggere, chercherPrix) {
     const case_ = el("input", { type: "checkbox", value: p.id, disabled: Boolean(p.indisponible), checked: !p.indisponible && sitesHabituels().includes(p.id) });
     return el("label", { className: "choix" }, case_,
       el("span", {}, p.nom, el("small", {}, p.indisponible?.raison ?? (deja && p.mode === "automatique" ? "Déjà en ligne : sera mise à jour"
-        : [p.conseil, p.mode === "automatique" ? "Mise en ligne automatique" : p.remplissage ? "Remplie pour vous, vous validez" : p.id !== "autre" && (avecClavier ? "Textes écrits au toucher, vous validez" : "Prête à coller, vous validez")].filter(Boolean).join(". ")))),
+        : [p.conseil, p.mode === "automatique" ? "Mise en ligne automatique" : p.remplissage ? "Remplie pour vous, vous validez" : p.id !== "autre" && (avecClavier && ["vinted", "facebook"].includes(p.id) ? "Textes écrits au toucher, vous validez" : "Prête à coller, vous validez")].filter(Boolean).join(". ")))),
       p.indisponible?.connexion && el("a", { href: p.indisponible.connexion, onclick: async e => {
         e.preventDefault();
-        // Le brouillon est gardé pendant l'aller-retour sur eBay, même incomplet
+        // Le brouillon est gardé pendant l'aller-retour sur le site, même incomplet
         await enregistrer().catch(() => {});
         location.href = p.indisponible.connexion;
       } }, "Connecter"));
@@ -286,6 +286,18 @@ function relecture(a, prixSuggere, chercherPrix) {
 
   // Les sites les plus utilisés et ceux déjà cochés ; les autres sont repliés
   const estVisible = l => { const i = l.querySelector("input"); return i.checked || ["ebay", "leboncoin", "vinted", "facebook"].includes(i.value); };
+
+  // Objet neuf : Amazon et Shopify passent au premier plan
+  const listes = { visibles: el("div"), neuf: el("div"), autres: el("details") };
+  const ranger = () => {
+    const estNeuf = l => c.etat.value === "neuf" && ["amazon", "shopify"].includes(l.querySelector("input").value);
+    const neufs = applis.filter(estNeuf), reste = applis.filter(l => !estNeuf(l));
+    listes.neuf.replaceChildren(...(neufs.length ? [el("h3", {}, "Objet neuf"), ...neufs] : []));
+    listes.visibles.replaceChildren(...reste.filter(estVisible));
+    listes.autres.replaceChildren(el("summary", {}, "Autres sites"), ...reste.filter(l => !estVisible(l)));
+  };
+  c.etat.addEventListener("change", ranger);
+  ranger();
 
   afficher(
     titre("Relisez votre annonce"),
@@ -296,8 +308,7 @@ function relecture(a, prixSuggere, chercherPrix) {
     champ("Prix (€)", c.prix), marche,
     el("div", { className: "deux" }, champ("Code postal", c.codePostal), champ("Ville", c.ville)),
     el("p", { className: "doux", style: "margin-top:6px" }, "Le lieu est retenu pour vos prochaines annonces."),
-    el("h3", {}, "Où la publier ?"), applis.filter(estVisible),
-    el("details", {}, el("summary", {}, "Autres sites"), applis.filter(l => !estVisible(l))),
+    el("h3", {}, "Où la publier ?"), listes.visibles, listes.neuf, listes.autres,
     bouton("Publier", async () => {
       const choisies = applis.map(l => l.querySelector("input")).filter(i => i.checked).map(i => i.value);
       if (choisies.length === 0) return dire("Choisissez au moins une application.");
@@ -475,12 +486,14 @@ $("retour").addEventListener("click", accueil);
 
 async function demarrer() {
   const acces = /^#acces=(.+)$/.exec(location.hash)?.[1];
-  const ebay = new URLSearchParams(location.search).get("ebay");
+  const retour = new URLSearchParams(location.search);
   history.replaceState(null, "", "/");
   if (acces) await api("session", { acces }).catch(e => dire(e.message));
   await accueil();
-  if (ebay === "ok") dire("Compte eBay connecté. Ouvrez votre annonce pour la publier.");
-  if (ebay === "echec") dire("La connexion eBay n'a pas abouti. Réessayez.");
+  for (const [id, nom] of [["ebay", "eBay"], ["shopify", "Shopify"]]) {
+    if (retour.get(id) === "ok") dire(`Compte ${nom} connecté. Ouvrez votre annonce pour la publier.`);
+    if (retour.get(id) === "echec") dire(`La connexion ${nom} n'a pas abouti. Réessayez.`);
+  }
 }
 addEventListener("hashchange", demarrer);
 demarrer();

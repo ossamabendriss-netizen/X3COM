@@ -4,8 +4,8 @@ const hote = (url: string) => { try { return new URL(url).hostname; } catch { re
 const estHttps = (url: string) => url.startsWith("https://");
 
 /**
- * Où ouvrir une adresse demandée par la page principale. Notre serveur et la connexion eBay
- * restent dans l'appli ; tout le reste part vers le navigateur ou l'application concernée.
+ * Où ouvrir une adresse demandée par la page principale. Notre serveur et les connexions eBay
+ * et Shopify restent dans l'appli ; tout le reste part vers le navigateur ou l'application concernée.
  */
 export function destination(url: string, pageActuelle: string, serveur: string): "ici" | "dehors" | "refus" {
   if (url === "about:blank") return "ici";
@@ -15,6 +15,8 @@ export function destination(url: string, pageActuelle: string, serveur: string):
   // auth.ebay.com puis signin.ebay.fr, etc. : une fois la connexion commencée, on la laisse aller au bout
   if (/^(auth|signin)(\.sandbox)?\.ebay\.[a-z.]{2,6}$/.test(hote(url))) return "ici";
   if (/(^|\.)ebay\.[a-z.]{2,6}$/.test(hote(pageActuelle))) return "ici";
+  if (/^(admin|accounts)\.shopify\.com$/.test(hote(url))) return "ici";
+  if (/^https:\/\/[a-z0-9-]+\.myshopify\.com\/admin\//.test(url)) return "ici";
   return "dehors";
 }
 

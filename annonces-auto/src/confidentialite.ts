@@ -9,10 +9,11 @@ export function pageConfidentialite({ editeur }: Config): string {
 <h2>Confidentialité</h2>
 <p>Responsable : ${texte(editeur.nom || "non renseigné")}. Contact : ${texte(editeur.contact || "non renseigné")}.</p>
 <h3>Ce que nous conservons</h3>
-<p>Vos photos (sans leur position GPS), les textes et prix de vos annonces, votre code postal, vos réponses aux questions des plateformes et, si vous connectez eBay, l'autorisation donnée par eBay. Nous ne recevons jamais vos mots de passe. Pas de publicité, pas de suivi, pas de revente de données.</p>
+<p>Vos photos (sans leur position GPS), les textes et prix de vos annonces, votre code postal, vos réponses aux questions des plateformes et, si vous connectez eBay ou Shopify, l'autorisation donnée par ce site. Nous ne recevons jamais vos mots de passe. Pas de publicité, pas de suivi, pas de revente de données.</p>
 <h3>À qui ces données sont envoyées</h3>
 <ul><li><strong>Anthropic (IA Claude, États-Unis)</strong>, seulement si vous l'acceptez dans l'appli : photos, précisions et textes de l'annonce, pour la rédiger et chercher le prix du marché sur le web. Anthropic peut les conserver 30 jours.</li>
 <li><strong>eBay</strong>, quand vous y publiez : photos, textes, prix et code postal.</li>
+<li><strong>Shopify</strong>, quand vous y publiez : photos, textes et prix, vers votre boutique.</li>
 <li><strong>Les autres sites</strong> : vous y déposez l'annonce vous-même, depuis votre compte.</li></ul>
 <h3>Durée et suppression</h3>
 <p>Vos données sont gardées tant que votre compte existe. Pour tout effacer : appli, bas de l'accueil, « Supprimer mon compte ». L'effacement est immédiat. Sans accès à l'appli, écrivez au contact ci-dessus. Les annonces déjà en ligne sur d'autres sites sont à retirer sur ces sites.</p>

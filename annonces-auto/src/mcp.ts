@@ -87,7 +87,7 @@ function creerServeur(): McpServer {
 
   s.registerTool(`${prefixe}_publier`, {
     title: "Publier l'annonce",
-    description: "Publie l'annonce sur la plateforme, après l'accord du vendeur sur le texte et le prix. Statut « en_ligne » : c'est fait. Statut « a_deposer » (toutes sauf eBay) : rien n'est encore en ligne, le vendeur doit valider dans l'application ; donne-lui le titre, la description, le prix et le lien. Sans risque de doublon si on le relance.",
+    description: "Publie l'annonce sur la plateforme, après l'accord du vendeur sur le texte et le prix. Statut « en_ligne » : c'est fait. Statut « a_deposer » (toutes sauf eBay et Shopify) : rien n'est encore en ligne, le vendeur doit valider dans l'application ; donne-lui le titre, la description, le prix et le lien. Sans risque de doublon si on le relance.",
     inputSchema: z.strictObject({ ref, plateforme }),
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true }
   }, async a => {

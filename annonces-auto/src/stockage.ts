@@ -9,6 +9,7 @@ export interface Compte {
   codePostal?: string;
   ville?: string;
   ebay?: { refreshToken: string; expireLe: string };
+  shopify?: { boutique: string; refreshToken: string };
   /** Choix mémorisés (conditions de vente eBay...) pour ne pas les redemander. */
   preferences: Record<string, string>;
   ia?: { jour: string; appels: number };
@@ -95,7 +96,7 @@ export class Stockage {
     });
   }
 
-  /** Efface définitivement le compte, ses annonces, ses photos et son autorisation eBay. */
+  /** Efface définitivement le compte, ses annonces, ses photos et ses autorisations eBay et Shopify. */
   async supprimerCompte(client: string): Promise<void> {
     await this.enSerie(client, () => rm(this.dossier(client), { recursive: true }));
   }

@@ -18,13 +18,26 @@ function lire<S extends z.ZodType>(schema: S, corps: unknown): z.infer<S> {
   return r.data;
 }
 
+/** Shopify ouvre l'autorisation à l'adresse de la boutique : il faut donc la demander d'abord. */
+const pageBoutique = (souci: string) => `<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connecter Shopify - Photo Annonce</title><link rel="stylesheet" href="/style.css"></head><body><main><h2>Connecter votre boutique Shopify</h2>
+${souci ? `<p class="erreur" role="alert">${souci}</p>` : ""}<form><label class="champ">Adresse de la boutique
+<input name="boutique" required autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ma-boutique.myshopify.com"></label>
+<button class="bouton principal">Continuer sur Shopify</button><a class="bouton" href="/">Annuler</a></form></main></body></html>`;
+
 export function creerApp(service: Service, config: Config) {
   const app = express();
   const securise = config.baseUrl.startsWith("https://");
   const { stockage } = service;
   const cookie = { httpOnly: true, sameSite: "lax", secure: securise, path: "/" } as const;
   const ouvrirSession = (res: Response, acces: string) => res.cookie("acces", acces, { ...cookie, maxAge: 180 * 24 * 3600_000 });
-  const connexions = new Map<string, { client: string; expire: number }>();
+  const connexions = new Map<string, { client: string; expire: number; boutique?: string }>();
+  const attendre = (client: string, boutique?: string) => {
+    for (const [k, v] of connexions) if (v.expire < Date.now()) connexions.delete(k);
+    const state = randomBytes(24).toString("base64url");
+    connexions.set(state, { client, expire: Date.now() + 15 * 60_000, ...(boutique ? { boutique } : {}) });
+    return state;
+  };
   app.disable("x-powered-by");
 
   app.use((_req, res, next) => {
@@ -70,16 +83,13 @@ export function creerApp(service: Service, config: Config) {
     res.locals.acces = acces;
     next();
   };
-  app.use(["/api", "/ebay"], identifier);
+  app.use(["/api", "/ebay", "/shopify"], identifier);
   app.use("/api", express.json({ limit: "20mb" }));
   const client = (res: Response) => res.locals.client as string;
 
   app.get("/ebay/connexion", (_req, res) => {
     if (!service.ebayApi.configure) throw new ErreurUtilisateur("eBay n'est pas encore configuré sur le serveur.");
-    for (const [k, v] of connexions) if (v.expire < Date.now()) connexions.delete(k);
-    const state = randomBytes(24).toString("base64url");
-    connexions.set(state, { client: client(res), expire: Date.now() + 15 * 60_000 });
-    res.redirect(service.ebayApi.urlConsentement(state));
+    res.redirect(service.ebayApi.urlConsentement(attendre(client(res))));
   });
   app.get("/ebay/retour", async (req, res) => {
     const state = String(req.query.state ?? "");
@@ -93,6 +103,37 @@ export function creerApp(service: Service, config: Config) {
     } catch (e) {
       console.error("Connexion eBay :", e);
       res.redirect("/?ebay=echec");
+    }
+  });
+
+  app.get("/shopify/connexion", (req, res) => {
+    if (!service.shopify.configure) throw new ErreurUtilisateur("Shopify n'est pas encore configuré sur le serveur.");
+    let souci = "";
+    if (typeof req.query.boutique === "string") {
+      try {
+        const boutique = service.shopify.lireBoutique(req.query.boutique);
+        return void res.redirect(service.shopify.urlConsentement(boutique, attendre(client(res), boutique)));
+      } catch (e) {
+        if (!(e instanceof ErreurUtilisateur)) throw e;
+        souci = e.message;
+      }
+    }
+    res.type("html").send(pageBoutique(souci));
+  });
+  app.get("/shopify/retour", async (req, res) => {
+    const params = new URL(req.originalUrl, config.baseUrl).searchParams;
+    const state = params.get("state") ?? "", code = params.get("code");
+    const attente = connexions.get(state);
+    connexions.delete(state);
+    const valide = attente?.boutique && attente.expire > Date.now() && attente.client === client(res) && code
+      && params.get("shop") === attente.boutique && service.shopify.retourAuthentique(params);
+    if (!valide) { res.redirect("/?shopify=echec"); return; }
+    try {
+      await service.shopify.terminerConnexion(client(res), attente.boutique!, code);
+      res.redirect("/?shopify=ok");
+    } catch (e) {
+      console.error("Connexion Shopify :", e);
+      res.redirect("/?shopify=echec");
     }
   });
 

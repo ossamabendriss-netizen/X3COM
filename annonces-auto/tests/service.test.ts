@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, beforeEach, test } from "node:test";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { readFile, writeFile } from "node:fs/promises";
@@ -236,6 +237,9 @@ test("appli mobile : adresses, jeton et script embarqué", async () => {
   assert.equal(ou("https://www.ebay.fr/itm/1100"), "dehors");
   assert.equal(ou("https://www.vinted.fr/items/new"), "dehors");
   assert.equal(ou("https://auth.ebay.com.pirate.fr/"), "dehors");
+  assert.equal(ou("https://ma-boutique.myshopify.com/admin/oauth/authorize?x"), "ici");
+  assert.equal(ou("https://ma-boutique.myshopify.com/products/annonce-1"), "dehors");
+  assert.equal(ou("https://admin.shopify.com.pirate.fr/"), "dehors");
   assert.equal(ou("https://appli.exemple.fr.pirate.fr/"), "dehors");
   for (const u of ["http://appli.exemple.fr/", "javascript:alert(1)", "file:///etc/passwd", "intent://x"]) assert.equal(ou(u), "refus");
   assert.equal(lireJeton("https://www.leboncoin.fr/deposer-une-annonce#photo-annonce=" + "a".repeat(32)), "a".repeat(32));
@@ -267,4 +271,91 @@ test("suivi exporté : une ligne par site, sans formule ni colonne cassée", asy
   assert.equal(lignes[2], `"'=SOMME(A1);""x""";"25,5";"Bon état";"24/12/2026";"eBay";"En ligne";"24/12/2026";"https://www.ebay.fr/itm/1";"Non"`);
   assert.match(lignes[4]!, /^"Brouillon";"";"";.*"Pas encore publiée"/);
   assert.equal(resumeSuivi(annonces), "1 en ligne · 1 vendu");
+});
+
+test("Shopify : connexion signée, produit unique, reprise sans doublon, archivage", async () => {
+  const { createHmac } = await import("node:crypto");
+  const produits = new Map<string, any>(), jetons: any[] = [];
+  let panne = false, photos = 0;
+  const faux = createServer(async (req, res) => {
+    const m: Buffer[] = []; for await (const x of req) m.push(x as Buffer);
+    const brut = Buffer.concat(m).toString("latin1");
+    const rendre = (o: unknown, s = 200) => { res.writeHead(s, { "content-type": "application/json" }); res.end(JSON.stringify(o)); };
+    if (req.url === "/photo") { photos++; return rendre({}, brut.includes('name="key"') && brut.includes('name="file"') ? 201 : 400); }
+    if (req.url === "/admin/oauth/access_token") {
+      const c = Object.fromEntries(new URLSearchParams(brut)); jetons.push(c);
+      return c.refresh_token === "perdu" ? rendre({ error: "invalid_grant" }, 401) : rendre({ access_token: "A", expires_in: 3600, refresh_token: `R${jetons.length}` });
+    }
+    if (req.headers["x-shopify-access-token"] !== "A") return rendre({}, 401);
+    const { query, variables: v } = JSON.parse(Buffer.concat(m).toString());
+    if (query.includes("stagedUploadsCreate")) return rendre({ data: { stagedUploadsCreate: { stagedTargets: v.input.map(() => ({ url: `${base}/photo`, resourceUrl: "https://depot/x", parameters: [{ name: "key", value: "k" }] })), userErrors: [] } } });
+    if (query.includes("productSet")) { const id = v.identifier?.id ?? `P${produits.size + 1}`; produits.set(id, v.input); return rendre({ data: { productSet: { product: { id, handle: v.input.handle }, userErrors: [] } } }); }
+    if (query.includes("publishablePublish")) return rendre({ data: { publishablePublish: { userErrors: panne ? [{ message: "panne simulée" }] : [] } } });
+    if (query.includes("productUpdate")) { produits.get(v.product.id).status = v.product.status; return rendre({ data: { productUpdate: { userErrors: [] } } }); }
+    if (query.includes("onlineStoreUrl")) return rendre({ data: { product: { onlineStoreUrl: null } } });
+    const connu = [...produits].find(([, p]) => p.handle === v.handle);
+    rendre({ data: { location: { id: "L" }, publications: { nodes: [{ id: "POS", name: "POS", channels: null }, { id: "WEB", name: "x", channels: { nodes: [{ handle: "online_store" }] } }] }, productByIdentifier: connu ? { id: connu[0] } : null } });
+  });
+  await new Promise<void>(ok => faux.listen(0, "127.0.0.1", ok));
+  const base = `http://127.0.0.1:${(faux.address() as AddressInfo).port}`;
+  const cfg = { ...config, shopify: { clientId: "cs", clientSecret: "ss", api: base } };
+  const s = new Service(cfg, fausseIA);
+  const acces = await s.stockage.donnerAcces("boutiquier");
+  const web = creerApp(s, cfg).listen(0, "127.0.0.1");
+  await new Promise(ok => web.once("listening", ok));
+  const site = `http://127.0.0.1:${(web.address() as AddressInfo).port}`;
+  const aller = (chemin: string) => fetch(site + chemin, { headers: { cookie: `acces=${acces}` }, redirect: "manual" });
+  try {
+    assert.match(await (await aller("/shopify/connexion?boutique=pirate.fr")).text(), /ma-boutique\.myshopify\.com, visible/);
+    const revenir = async (shop: string, secret: string) => {
+      const u = new URL((await aller("/shopify/connexion?boutique=Ma-Boutique")).headers.get("location")!);
+      assert.equal(u.origin, "https://ma-boutique.myshopify.com");
+      const q = new URLSearchParams({ code: "c", shop, state: u.searchParams.get("state")!, timestamp: "1" });
+      q.set("hmac", createHmac("sha256", secret).update([...q].map(([k, x]) => `${k}=${x}`).sort().join("&")).digest("hex"));
+      return (await aller(`/shopify/retour?${q}`)).headers.get("location");
+    };
+    assert.equal(await revenir("ma-boutique.myshopify.com", "faux"), "/?shopify=echec");
+    assert.equal(await revenir("autre.myshopify.com", "ss"), "/?shopify=echec");
+    assert.equal(jetons.length, 0);
+    assert.equal(await revenir("ma-boutique.myshopify.com", "ss"), "/?shopify=ok");
+    assert.equal(jetons[0].expiring, "1");
+
+    const { ref } = await s.stockage.creer("boutiquier", [JPEG]);
+    await s.modifier("boutiquier", ref, { titre: "Lampe <b>grise", description: "Une rayure sur le pied.", prix: 12.5, etat: "bon", codePostal: "75011" });
+    panne = true;
+    await assert.rejects(s.publier("boutiquier", ref, "shopify"), /panne simulée/);
+    panne = false;
+    const p = await s.publier("boutiquier", ref, "shopify");
+    assert.equal(p.url, `https://ma-boutique.myshopify.com/products/annonce-${ref.toLowerCase()}`);
+    assert.equal(produits.size, 1);
+    assert.equal(photos, 2);
+    const produit = produits.get("P1");
+    assert.deepEqual(produit.tags, ["Occasion"]);
+    assert.equal(produit.variants[0].price, "12.50");
+    assert.equal(produit.variants[0].inventoryQuantities[0].quantity, 1);
+    assert.deepEqual((await s.vendu("boutiquier", ref)).retirees, ["Shopify"]);
+    assert.equal(produit.status, "ARCHIVED");
+
+    // Redémarrage : un seul renouvellement pour deux demandes, et le nouveau jeton est gardé
+    const s2 = new Service(cfg, fausseIA);
+    const neuves = await Promise.all([1, 2].map(async () => {
+      const a = await s2.stockage.creer("boutiquier", [JPEG]);
+      return s2.modifier("boutiquier", a.ref, { titre: "Lampe neuve", description: "Jamais utilisée.", prix: 20, etat: "neuf", codePostal: "75011" });
+    }));
+    await Promise.all(neuves.map(a => s2.publier("boutiquier", a.ref, "shopify")));
+    assert.equal(jetons.length, 2);
+    assert.equal((await s2.stockage.compte("boutiquier")).shopify!.refreshToken, "R2");
+    await s2.stockage.modifierCompte("boutiquier", c => { c.shopify!.refreshToken = "perdu"; });
+    s2.shopify.oublier("boutiquier");
+    await assert.rejects(s2.publier("boutiquier", neuves[0]!.ref, "shopify"), /Reconnectez/);
+    assert.equal((await s2.stockage.compte("boutiquier")).shopify, undefined);
+  } finally { web.close(); faux.closeAllConnections(); faux.close(); }
+});
+
+test("Amazon : objet en panne refusé, occasion acceptée", async () => {
+  const ref = await brouillon();
+  await service.modifier(C, ref, { etat: "pour_pieces" });
+  await assert.rejects(service.publier(C, ref, "amazon"), /Amazon refuse/);
+  await service.modifier(C, ref, { etat: "bon" });
+  assert.equal((await service.publier(C, ref, "amazon")).statut, "a_deposer");
 });

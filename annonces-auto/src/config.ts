@@ -14,6 +14,13 @@ export interface ConfigEbay {
   auth: string;
 }
 
+export interface ConfigShopify {
+  clientId: string;
+  clientSecret: string;
+  /** Remplace l'adresse de la boutique, pour les essais. */
+  api?: string;
+}
+
 export interface Config {
   baseUrl: string;
   port: number;
@@ -26,6 +33,7 @@ export interface Config {
   inscriptionsMaxParJour: number;
   editeur: { nom: string; contact: string };
   ebay: ConfigEbay;
+  shopify: ConfigShopify;
 }
 
 export function lireConfig(): Config {
@@ -52,6 +60,7 @@ export function lireConfig(): Config {
     inscriptionLibre,
     inscriptionsMaxParJour: Number(env.INSCRIPTIONS_MAX_PAR_JOUR || 200),
     editeur,
+    shopify: { clientId: env.SHOPIFY_CLIENT_ID || "", clientSecret: env.SHOPIFY_CLIENT_SECRET || "" },
     ebay: {
       production: mode === "production",
       clientId: env.EBAY_CLIENT_ID || "",

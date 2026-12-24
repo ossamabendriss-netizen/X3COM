@@ -84,7 +84,8 @@ export async function fausseConfig(base: string): Promise<Config> {
   return {
     baseUrl: "http://localhost", port: 0, donnees: await mkdtemp(join(tmpdir(), "annonces-")), iaMaxParJour: 20,
     iaMaxTotalParJour: 1000, inscriptionLibre: true, inscriptionsMaxParJour: 2, editeur: { nom: "Test <b>", contact: "contact@exemple.fr" },
-    ebay: { production: true, clientId: "id", clientSecret: "secret", ruName: "RU", api: base, apim: base, auth: base }
+    ebay: { production: true, clientId: "id", clientSecret: "secret", ruName: "RU", api: base, apim: base, auth: base },
+    shopify: { clientId: "cs", clientSecret: "ss", api: base }
   };
 }
 
