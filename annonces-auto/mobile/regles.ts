@@ -48,6 +48,45 @@ ${script}
 })(); true;`;
 }
 
+/**
+ * Répète dans la barre de l'appli le bouton qui fait avancer le formulaire, car la page peut le cacher
+ * derrière une barre du téléphone. Rien n'est validé sans que le vendeur appuie sur ce bouton.
+ */
+export const BOUTON_SITE = `
+(function () {
+if (!/(^|\\.)leboncoin\\.fr$/.test(location.hostname) || window.__appuyerSite) return;
+const AVANCER = /^(continuer|suivant|étape suivante|valider|(déposer|publier)( mon annonce| l['’]annonce)?)$/i;
+const texte = e => e.textContent.replace(/\\s+/g, " ").trim();
+const chercher = () => {
+  if (!/deposer-une-annonce/.test(location.pathname)) return undefined;
+  const trouves = [...document.querySelectorAll("button, [role=button]")].filter(e => e.getClientRects().length && !e.closest("header") && AVANCER.test(texte(e)));
+  return trouves.filter(e => e.closest("[role=dialog]")).pop() || trouves.pop();
+};
+const actif = e => !e.disabled && e.getAttribute("aria-disabled") !== "true";
+let dit = "";
+window.__appuyerSite = attendu => {
+  const e = chercher();
+  if (!e || !actif(e) || texte(e) !== attendu) return;
+  e.scrollIntoView({ block: "center" });
+  e.click();
+};
+const suivre = () => {
+  const e = chercher();
+  const t = "bouton " + JSON.stringify(e ? { texte: texte(e), actif: actif(e) } : null);
+  if (t === dit) return;
+  dit = t;
+  window.ReactNativeWebView.postMessage(t);
+  if (!e) return;
+  // Place libre sous le bouton, pour pouvoir le remonter à l'écran
+  document.body.style.paddingBottom = "120px";
+  const r = e.getBoundingClientRect(), v = window.visualViewport;
+  const dessus = document.elementFromPoint(r.left + r.width / 2, Math.min(r.bottom - 4, innerHeight - 1));
+  window.ReactNativeWebView.postMessage("champ mesures : fenêtre " + innerWidth + "x" + innerHeight + " visible " + Math.round(v ? v.height : 0) + " page " + document.documentElement.scrollHeight
+    + " bouton « " + texte(e) + " » " + Math.round(r.top) + " à " + Math.round(r.bottom) + (dessus && !e.contains(dessus) ? " sous " + dessus.tagName + "." + String(dessus.className).slice(0, 60) : " libre"));
+};
+setInterval(suivre, 500);
+})(); true;`;
+
 /** Version de test : relève le nom des champs du formulaire leboncoin, jamais leur contenu. */
 export const RELEVE = `
 (function () {

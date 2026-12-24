@@ -6,12 +6,12 @@ import * as Coffre from "expo-secure-store";
 import { shareAsync } from "expo-sharing";
 import { StatusBar } from "expo-status-bar";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, AppState, BackHandler, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, Share, StyleSheet, Text, View } from "react-native";
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { ActivityIndicator, Alert, AppState, BackHandler, KeyboardAvoidingView, Dimensions, Linking, PixelRatio, Platform, Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import clavier, { type Textes } from "./modules/clavier";
 import { html as pageEssai } from "./page-essai.json";
-import { destination, injection, lireJeton, RELEVE } from "./regles";
+import { BOUTON_SITE, destination, injection, lireJeton, RELEVE } from "./regles";
 import { script } from "./script-leboncoin.json";
 
 const { serveur, remplissageLeboncoin, essai } = Constants.expoConfig!.extra as { serveur: string; remplissageLeboncoin: boolean; essai?: boolean };
@@ -103,6 +103,10 @@ function Contenu() {
   const leboncoin = useRef<WebView<{}>>(null);
   const [bandeau, setBandeau] = useState<string[]>([]);
   const [deplie, setDeplie] = useState(false);
+  const [boutonSite, setBoutonSite] = useState<{ texte: string; actif: boolean } | null>(null);
+  const siteRecule = useRef(false);
+  const marges = useSafeAreaInsets();
+  const fermerLeboncoin = () => { setOuvert(false); setBoutonSite(null); setBandeau([]); setDeplie(false); siteRecule.current = false; };
   const aInjecter = useMemo(() => (depot ? injection(script, depot) + (essai ? RELEVE : "") : undefined), [depot]);
 
   useEffect(() => {
@@ -116,12 +120,16 @@ function Contenu() {
 
   useEffect(() => {
     const retour = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (ouvert) {
+        if (siteRecule.current) leboncoin.current?.goBack(); else fermerLeboncoin();
+        return true;
+      }
       if (!peutReculer) return false;
       page.current?.goBack();
       return true;
     });
     return () => retour.remove();
-  }, [peutReculer]);
+  }, [peutReculer, ouvert]);
 
   const ouvrirLeboncoin = async (url: string, depotEssai?: unknown) => {
     if (essai && depotEssai) { setDepot(depotEssai); return setOuvert(true); }
@@ -137,6 +145,7 @@ function Contenu() {
   const recevoirLeboncoin = (texte: string) => {
     if (/^(champ|rempli) /.test(texte)) noter(`leboncoin ${texte}`);
     if (texte.startsWith("panneau ")) try { setBandeau(JSON.parse(texte.slice(8)) as string[]); } catch { /* message d'une autre origine */ }
+    if (texte.startsWith("bouton ")) try { setBoutonSite(JSON.parse(texte.slice(7)) as typeof boutonSite); } catch { /* idem */ }
     if (texte === "fini") { noter("leboncoin : remplissage arrêté par le vendeur"); setDepot(undefined); }
   };
 
@@ -178,7 +187,7 @@ function Contenu() {
     <>
       {essai && (
         <View style={s.barre}>
-          <Text style={s.site}>Version de test</Text>
+          <Text style={s.site}>Version de test {Constants.expoConfig!.version}</Text>
           <Pressable accessibilityRole="button" style={s.fermer} onPress={() => void envoyerJournal()}><Text style={s.boutonTexte}>Envoyer le journal</Text></Pressable>
         </View>
       )}
@@ -205,40 +214,43 @@ function Contenu() {
           </View>
         )}
       />
-      <Modal visible={ouvert} animationType="slide" onRequestClose={() => setOuvert(false)}>
-        <SafeAreaProvider>
-          <Ecran>
-            <View style={s.barre}>
-              <Pressable accessibilityRole="button" style={s.fermer} onPress={() => setOuvert(false)}><Text style={s.boutonTexte}>Retour à l'appli</Text></Pressable>
-              <Text style={s.site}>leboncoin.fr</Text>
-            </View>
-            {depot !== undefined && bandeau.length > 0 && (
-              <View style={s.bandeau}>
-                <Pressable accessibilityRole="button" accessibilityState={{ expanded: deplie }} style={s.fermer} onPress={() => setDeplie(!deplie)}>
-                  <Text style={s.site}>{bandeau[0]} {deplie ? "▲" : "▼"}</Text>
+      {ouvert && (
+        <View style={s.dessus} onLayout={e => noter(`mesures appli : ${Math.round(e.nativeEvent.layout.width)}x${Math.round(e.nativeEvent.layout.height)}, écran ${Math.round(Dimensions.get("screen").height)}, marges ${Math.round(marges.top)}/${Math.round(marges.bottom)}, taille du texte ${PixelRatio.getFontScale()}`)}>
+          <View style={s.barre}>
+            <Pressable accessibilityRole="button" style={s.fermer} onPress={fermerLeboncoin}><Text style={s.boutonTexte}>Retour à l'appli</Text></Pressable>
+            {boutonSite ? (
+              <Pressable accessibilityRole="button" accessibilityState={{ disabled: !boutonSite.actif }} disabled={!boutonSite.actif} style={[s.avancer, !boutonSite.actif && s.inactif]}
+                onPress={() => { noter(`appui sur « ${boutonSite.texte} »`); leboncoin.current?.injectJavaScript(`window.__appuyerSite && window.__appuyerSite(${JSON.stringify(boutonSite.texte)}); true;`); }}>
+                <Text style={s.avancerTexte}>{boutonSite.texte}</Text>
+              </Pressable>
+            ) : <Text style={s.site}>leboncoin.fr</Text>}
+          </View>
+          {depot !== undefined && bandeau.length > 0 && (
+            <View style={s.bandeau}>
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded: deplie }} style={s.fermer} onPress={() => setDeplie(!deplie)}>
+                <Text style={s.site}>{bandeau[0]} {deplie ? "▲" : "▼"}</Text>
+              </Pressable>
+              {deplie && <Text style={s.site}>{bandeau.slice(1).join("\n")}</Text>}
+              {deplie && (
+                <Pressable accessibilityRole="button" style={s.fermer} onPress={() => leboncoin.current?.injectJavaScript("window.__arreterPhotoAnnonce && window.__arreterPhotoAnnonce(); true;")}>
+                  <Text style={s.boutonTexte}>Arrêter le remplissage</Text>
                 </Pressable>
-                {deplie && <Text style={s.site}>{bandeau.slice(1).join("\n")}</Text>}
-                {deplie && (
-                  <Pressable accessibilityRole="button" style={s.fermer} onPress={() => leboncoin.current?.injectJavaScript("window.__arreterPhotoAnnonce && window.__arreterPhotoAnnonce(); true;")}>
-                    <Text style={s.boutonTexte}>Arrêter le remplissage</Text>
-                  </Pressable>
-                )}
-              </View>
-            )}
-            {ouvert && (
-              <WebView<{}>
-                ref={leboncoin}
-                source={{ uri: DEPOT }}
-                style={s.page}
-                originWhitelist={["https://*", "about:*"]}
-                setSupportMultipleWindows={false}
-                injectedJavaScript={aInjecter}
-                onMessage={m => recevoirLeboncoin(m.nativeEvent.data)}
-              />
-            )}
-          </Ecran>
-        </SafeAreaProvider>
-      </Modal>
+              )}
+            </View>
+          )}
+          <WebView<{}>
+            ref={leboncoin}
+            source={{ uri: DEPOT }}
+            style={s.page}
+            originWhitelist={["https://*", "about:*"]}
+            setSupportMultipleWindows={false}
+            textZoom={100} // une police agrandie ferait se chevaucher les boutons du site
+            injectedJavaScript={BOUTON_SITE + "\n" + (aInjecter ?? "")}
+            onNavigationStateChange={n => { siteRecule.current = n.canGoBack; }}
+            onMessage={m => recevoirLeboncoin(m.nativeEvent.data)}
+          />
+        </View>
+      )}
     </>
   );
 }
@@ -271,6 +283,10 @@ const s = StyleSheet.create({
   bouton: { backgroundColor: VERT, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 24 },
   boutonTexte: { color: "#fff", fontSize: 17, fontWeight: "600" },
   barre: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 },
+  dessus: { ...StyleSheet.absoluteFill, backgroundColor: VERT },
+  avancer: { minHeight: 44, justifyContent: "center", backgroundColor: "#fff", borderRadius: 10, paddingHorizontal: 18, marginVertical: 6 },
+  inactif: { opacity: 0.45 },
+  avancerTexte: { color: VERT, fontSize: 17, fontWeight: "700" },
   bandeau: { paddingHorizontal: 16, paddingBottom: 4, borderTopWidth: 1, borderTopColor: "#ffffff55" },
   fermer: { minHeight: 48, justifyContent: "center" },
   site: { color: "#fff", fontSize: 15 }
