@@ -1,0 +1,174 @@
+import { randomBytes } from "node:crypto";
+import type { Config } from "./config.js";
+import type { IA } from "./ia.js";
+import { type Annonce, ChampsAnnonce, DESCRIPTION_MAX, ErreurUtilisateur, ETATS, exigerComplete, type Publication, TITRE_MAX } from "./modele.js";
+import { Ebay } from "./plateformes/ebay.js";
+import { EbayApi } from "./plateformes/ebay-api.js";
+import { leboncoin, LIEN_DEPOT_LEBONCOIN } from "./plateformes/leboncoin.js";
+import type { Connecteur, Question } from "./plateformes/types.js";
+import { Stockage } from "./stockage.js";
+
+export type Modifications = Partial<ChampsAnnonce>;
+
+/** Coeur de l'outil, commun à l'appli téléphone et aux serveurs MCP. */
+export class Service {
+  readonly stockage: Stockage;
+  readonly ebayApi: EbayApi;
+  readonly connecteurs: Map<string, Connecteur>;
+  private enCours = new Set<string>();
+  private depots = new Map<string, { client: string; ref: string; expire: number }>();
+
+  constructor(private config: Config, private ia?: IA) {
+    this.stockage = new Stockage(config.donnees);
+    this.ebayApi = new EbayApi(config.ebay, this.stockage);
+    // Nouvelle plateforme : écrire son Connecteur et l'ajouter ici
+    this.connecteurs = new Map([new Ebay(this.ebayApi, this.stockage), leboncoin].map((c: Connecteur) => [c.id, c]));
+  }
+
+  connecteur(id: string): Connecteur {
+    const c = this.connecteurs.get(id);
+    if (!c) throw new ErreurUtilisateur(`Plateforme inconnue : ${id}. Disponibles : ${[...this.connecteurs.keys()].join(", ")}.`);
+    return c;
+  }
+
+  plateformes(client: string) {
+    return Promise.all([...this.connecteurs.values()].map(async c => ({
+      id: c.id, nom: c.nom, mode: c.mode, indisponible: await c.indisponible(client)
+    })));
+  }
+
+  private async compterIA(client: string) {
+    const jour = new Date().toISOString().slice(0, 10);
+    await this.stockage.modifierCompte(client, c => {
+      const appels = c.ia?.jour === jour ? c.ia.appels : 0;
+      if (appels >= this.config.iaMaxParJour) throw new ErreurUtilisateur("Limite d'utilisation de l'IA atteinte pour aujourd'hui.", 429);
+      c.ia = { jour, appels: appels + 1 };
+    });
+  }
+
+  /** L'IA lit les photos et remplit l'annonce. */
+  async rediger(client: string, ref: string, note: string): Promise<Annonce & { prixSuggere: number | null }> {
+    if (!this.ia) throw new ErreurUtilisateur("IA non configurée.");
+    const annonce = await this.stockage.annonce(client, ref);
+    const photos = await this.stockage.lirePhotos(client, annonce);
+    await this.compterIA(client);
+    const b = await this.ia.rediger(photos, note);
+    const { codePostal } = await this.stockage.compte(client);
+    const maj = await this.stockage.modifierAnnonce(client, ref, a => {
+      a.titre = b.titre.slice(0, TITRE_MAX).trim();
+      a.description = b.description.slice(0, DESCRIPTION_MAX).trim();
+      a.etat = b.etat;
+      a.avertissements = b.avertissements;
+      if (codePostal) a.codePostal = codePostal;
+    });
+    // Le prix reste une suggestion : il n'est enregistré que lorsque le vendeur le valide
+    return { ...maj, prixSuggere: b.prixSuggere };
+  }
+
+  async modifier(client: string, ref: string, m: Modifications): Promise<Annonce> {
+    const r = ChampsAnnonce.partial().safeParse(m);
+    if (!r.success) throw new ErreurUtilisateur("À corriger : " + r.error.issues.map(i => `${i.path.join(".")} (${i.message})`).join(", "));
+    const { codePostal } = r.data;
+    if (codePostal) await this.stockage.modifierCompte(client, c => { c.codePostal = codePostal; });
+    return this.stockage.modifierAnnonce(client, ref, a => Object.assign(a, r.data));
+  }
+
+  /** Rend les questions de la plateforme, après que l'IA a répondu à celles qu'elle peut. */
+  async preparer(client: string, ref: string, plateforme: string, reponses: Record<string, string> = {}, avecIA = true): Promise<Question[]> {
+    const c = this.connecteur(plateforme);
+    const bloque = await c.indisponible(client);
+    if (bloque) throw new ErreurUtilisateur(bloque.raison);
+    const annonce = exigerComplete(await this.stockage.annonce(client, ref));
+    const acquis = { ...annonce.reponses[plateforme], ...reponses };
+    let questions = await c.questions(client, annonce, acquis);
+    // Deux tours : la catégorie d'abord, puis les caractéristiques propres à cette catégorie
+    for (let tour = 0; tour < 2 && avecIA && this.ia; tour++) {
+      const aRemplir = questions.filter(q => q.pourIA && !q.reponse);
+      if (aRemplir.length === 0) break;
+      try {
+        await this.compterIA(client);
+        const trouve = await this.ia.repondre(await this.stockage.lirePhotos(client, annonce), annonce, aRemplir);
+        if (Object.keys(trouve).length === 0) break;
+        Object.assign(acquis, trouve);
+      } catch (e) {
+        if (!(e instanceof ErreurUtilisateur)) throw e;
+        break; // sans l'IA, le vendeur répond lui-même
+      }
+      questions = await c.questions(client, annonce, acquis);
+    }
+    await this.stockage.modifierAnnonce(client, ref, a => { a.reponses[plateforme] = acquis; });
+    const memo = questions.filter(q => q.memoriser && q.reponse);
+    if (memo.length) await this.stockage.modifierCompte(client, k => { for (const q of memo) k.preferences[q.cle] = q.reponse!; });
+    return questions;
+  }
+
+  async publier(client: string, ref: string, plateforme: string): Promise<Publication> {
+    const c = this.connecteur(plateforme);
+    const verrou = `${client}/${ref}/${plateforme}`;
+    if (this.enCours.has(verrou)) throw new ErreurUtilisateur("Publication déjà en cours.", 409);
+    this.enCours.add(verrou);
+    try {
+      const bloque = await c.indisponible(client);
+      if (bloque) throw new ErreurUtilisateur(bloque.raison);
+      const annonce = exigerComplete(await this.stockage.annonce(client, ref));
+      if (annonce.vendue) throw new ErreurUtilisateur("Cet objet est marqué comme vendu.");
+      const p = await c.publier(client, annonce, annonce.reponses[plateforme] ?? {});
+      await this.stockage.modifierAnnonce(client, ref, a => { a.publications[plateforme] = p; });
+      return p;
+    } finally {
+      this.enCours.delete(verrou);
+    }
+  }
+
+  /** Lien ouvrant leboncoin chez le vendeur, où le script navigateur remplira le formulaire. */
+  async lienDepot(client: string, ref: string): Promise<string> {
+    const annonce = await this.stockage.annonce(client, ref);
+    if (!annonce.publications.leboncoin) throw new ErreurUtilisateur("Préparez d'abord l'annonce pour leboncoin.");
+    for (const [k, v] of this.depots) if (v.expire < Date.now()) this.depots.delete(k);
+    const jeton = randomBytes(24).toString("base64url");
+    this.depots.set(jeton, { client, ref, expire: Date.now() + 10 * 60_000 });
+    return `${LIEN_DEPOT_LEBONCOIN}#photo-annonce=${jeton}`;
+  }
+
+  /** Contenu remis au script navigateur. Relisible 10 min : la connexion au site peut couper le premier essai. */
+  async lireDepot(jeton: string) {
+    const d = this.depots.get(jeton);
+    if (!d || d.expire < Date.now()) throw new ErreurUtilisateur("Lien expiré.", 404);
+    const a = exigerComplete(await this.stockage.annonce(d.client, d.ref));
+    const photos = await this.stockage.lirePhotos(d.client, a);
+    return {
+      titre: a.titre, description: a.description, prix: a.prix, etat: ETATS[a.etat], codePostal: a.codePostal,
+      photos: photos.map(p => ({ nom: p.nom, type: p.type, donnees: p.octets.toString("base64") }))
+    };
+  }
+
+  /** Le vendeur confirme avoir déposé lui-même l'annonce (plateformes assistées). */
+  async confirmerDepot(client: string, ref: string, plateforme: string): Promise<Annonce> {
+    if (this.connecteur(plateforme).mode !== "assiste") throw new ErreurUtilisateur("Cette plateforme publie automatiquement.");
+    return this.stockage.modifierAnnonce(client, ref, a => {
+      const p = a.publications[plateforme];
+      if (!p) throw new ErreurUtilisateur("Préparez d'abord l'annonce pour cette plateforme.");
+      a.publications[plateforme] = { statut: "en_ligne", date: new Date().toISOString() };
+    });
+  }
+
+  /** Objet vendu : retire l'annonce partout, pour ne pas la vendre deux fois. */
+  async vendu(client: string, ref: string): Promise<{ retirees: string[]; aRetirer: string[] }> {
+    const annonce = await this.stockage.modifierAnnonce(client, ref, a => { a.vendue = true; });
+    const retirees: string[] = [];
+    const aRetirer: string[] = [];
+    for (const [id, p] of Object.entries(annonce.publications)) {
+      if (p.statut !== "en_ligne") continue;
+      const c = this.connecteur(id);
+      let fait = false;
+      try { fait = await c.retirer(client, annonce); } catch (e) { console.error(`Retrait ${id} :`, e); }
+      if (fait) {
+        retirees.push(c.nom);
+        await this.stockage.modifierAnnonce(client, ref, a => { a.publications[id]!.statut = "retiree"; });
+      } else {
+        aRetirer.push(c.nom);
+      }
+    }
+    return { retirees, aRetirer };
+  }
+}

@@ -1,0 +1,84 @@
+# Photo → Annonce
+
+Le vendeur prend son objet en photo avec son téléphone. L'IA rédige l'annonce, le vendeur relit, choisit eBay et/ou leboncoin, puis appuie sur le bouton.
+
+| Plateforme | Ce que fait l'outil | Ce que fait le vendeur |
+|---|---|---|
+| **eBay** | Met l'annonce en ligne par l'API officielle, et la retire quand l'objet est vendu | Connecte son compte une fois, répond aux questions obligatoires |
+| **leboncoin** | Ouvre le site et remplit photos, titre, description et prix | Se connecte sur leboncoin, choisit catégorie, état et lieu, **valide lui-même** |
+
+leboncoin n'a pas d'API publique de dépôt, et ses conditions interdisent d'utiliser le site pour le compte d'autrui. Le script travaille donc dans le navigateur du vendeur, sur son propre compte. Il ne voit pas le mot de passe, ne clique sur aucun bouton et ne contourne aucune vérification. Les professionnels qui veulent un dépôt entièrement automatique peuvent demander à leboncoin l'import de catalogue (« Offre Agilité »).
+
+## Installer
+
+Il faut Node.js 20.12 ou plus.
+
+```bash
+cd annonces-auto
+npm install
+cp .env.example .env      # puis remplir les valeurs
+npm test
+npm run build && npm start
+npm run client -- karim   # affiche le lien personnel de Karim
+```
+
+Le client ouvre son lien sur son téléphone. Relancer la commande crée un nouveau lien et désactive l'ancien.
+
+Sur un vrai téléphone, l'appli doit être hébergée en **HTTPS**, avec cette adresse dans `BASE_URL`.
+
+### Avec Docker
+
+```bash
+docker build -t annonces-auto .
+docker run -d --name annonces -p 8080:8080 --env-file .env -e DONNEES=/donnees -v annonces:/donnees annonces-auto
+docker exec annonces node dist/client-cli.js karim
+```
+
+## Configurer l'IA
+
+Créer une clé sur <https://platform.claude.com> et la mettre dans `ANTHROPIC_API_KEY`. Chaque rédaction est facturée ; `IA_MAX_PAR_JOUR` limite le nombre d'appels par client.
+
+Le modèle utilisé demande une conservation des données de 30 jours chez Anthropic.
+
+## Configurer eBay
+
+1. Créer un compte sur <https://developer.ebay.com>, puis un jeu de clés. Commencer par **Sandbox** (essais, aucune vraie annonce).
+2. Copier l'App ID dans `EBAY_CLIENT_ID` et le Cert ID dans `EBAY_CLIENT_SECRET`.
+3. Dans « User Tokens », créer un **RuName** dont l'adresse d'acceptation est `BASE_URL/ebay/retour`, et le copier dans `EBAY_RUNAME`.
+4. Pour les vraies annonces : clés **Production** et `EBAY_ENV=production`. eBay demande d'abord de traiter les notifications de suppression de compte (« Marketplace account deletion »), ou d'en demander l'exemption. L'outil ne fournit pas ce point de réception.
+
+Chaque vendeur doit avoir créé une fois, dans son compte eBay, ses conditions de vente : livraison, paiement et retours.
+
+En Sandbox, les catégories proposées par eBay sont fantaisistes. C'est normal.
+
+## Activer le remplissage leboncoin (une fois par téléphone)
+
+- **Android** : installer Firefox, puis l'extension Violentmonkey.
+- **iPhone** : installer l'app « Userscripts », puis l'activer dans Réglages > Safari > Extensions.
+
+Ouvrir ensuite `BASE_URL/leboncoin.user.js` dans ce navigateur, accepter l'installation, et y ouvrir l'appli.
+
+À savoir :
+
+- Si l'application leboncoin est installée, le téléphone peut l'ouvrir à la place du site. Le script n'y fonctionne pas : appuyer longuement sur le lien et choisir d'ouvrir dans le navigateur.
+- Si leboncoin modifie son formulaire, un champ peut rester vide. Le panneau vert indique ce qui manque ; « Remplir à la main », dans l'appli, permet de copier les textes. Les champs sont repérés dans `navigateur/leboncoin.user.js` (`CHAMPS`).
+
+## Serveurs MCP
+
+Un serveur par plateforme, à brancher dans Claude :
+
+```bash
+npm run build
+claude mcp add ebay-karim      -- node "$PWD/dist/mcp.js" --client karim --plateforme ebay
+claude mcp add leboncoin-karim -- node "$PWD/dist/mcp.js" --client karim --plateforme leboncoin
+```
+
+Outils : `…_lister`, `…_creer`, `…_preparer`, `…_publier`, `…_marquer_vendu`, et `leboncoin_confirmer_depot`. Ces serveurs lisent le même `.env` et les mêmes annonces que l'appli : ils tournent sur la même machine. Le client connecte d'abord son compte eBay dans l'appli.
+
+## Ajouter une plateforme
+
+Écrire un `Connecteur` (`src/plateformes/types.ts`), sur le modèle de `ebay.ts` s'il existe une API officielle, puis l'ajouter dans `src/service.ts`.
+
+## Données
+
+`donnees/` contient les annonces, les photos et les autorisations eBay des clients. Sauvegarder ce dossier, le protéger, ne jamais le publier. Il est exclu de Git, comme `.env`.

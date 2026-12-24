@@ -1,0 +1,34 @@
+:root { --vert:#14532d; --fond:#f7f6f2; --carte:#fff; --texte:#1c1b18; --doux:#66635b; --trait:#d9d6cc; --alerte:#8a4b00; --alerte-fond:#fff3dc; --rouge:#a32020; color-scheme:light; }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { margin:0; background:var(--fond); color:var(--texte); font:17px/1.45 system-ui,sans-serif; }
+header { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:8px; background:var(--vert); color:#fff; padding:calc(10px + env(safe-area-inset-top)) 16px 10px; }
+header h1 { font-size:19px; margin:0; }
+header button { background:none; color:#fff; border:0; font-size:24px; min-width:44px; min-height:44px; margin:-8px 0 -8px -10px; }
+main { max-width:560px; margin:0 auto; padding:20px 16px 48px; }
+h2 { font-size:21px; margin:0 0 12px; } h3 { font-size:17px; margin:26px 0 8px; }
+p { margin:0 0 12px; } .doux { color:var(--doux); font-size:15px; }
+.bouton { display:flex; align-items:center; justify-content:center; width:100%; min-height:52px; padding:10px 16px; margin:12px 0 0; border-radius:12px; border:1px solid var(--vert); background:var(--carte); color:var(--vert); font:600 17px system-ui,sans-serif; text-align:center; text-decoration:none; cursor:pointer; }
+.bouton.principal { background:var(--vert); color:#fff; } .bouton:disabled { opacity:.45; }
+:focus-visible, .bouton:focus-within { outline:3px solid #e0a82e; outline-offset:2px; }
+input[type=file] { position:absolute; width:1px; height:1px; opacity:0; }
+label.champ { display:block; margin:16px 0 0; font-weight:600; font-size:15px; }
+.champ input,.champ textarea,.champ select { display:block; width:100%; margin-top:5px; padding:12px; min-height:48px; border:1px solid #8d897e; border-radius:10px; background:var(--carte); color:var(--texte); font:17px/1.4 system-ui,sans-serif; }
+.champ textarea { min-height:170px; resize:vertical; } .champ small { font-weight:400; color:var(--doux); }
+.deux { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.photos { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin:12px 0; }
+.photos div { position:relative; } .photos img { width:100%; aspect-ratio:1; object-fit:cover; border-radius:8px; display:block; }
+.photos button { position:absolute; top:0; right:0; width:36px; height:36px; border:0; border-radius:0 8px 0 8px; background:rgba(0,0,0,.65); color:#fff; font-size:18px; }
+.choix { display:flex; align-items:center; gap:12px; background:var(--carte); border:1px solid var(--trait); border-radius:12px; padding:12px 14px; margin:8px 0; min-height:60px; }
+.choix input { width:22px; height:22px; accent-color:var(--vert); flex:none; } .choix span { flex:1; } .choix small { display:block; color:var(--doux); font-size:14px; }
+.choix a { color:var(--vert); font-weight:600; padding:10px 0; }
+.avis { background:var(--alerte-fond); color:var(--alerte); border-radius:10px; padding:12px 14px; margin:14px 0; font-size:15px; } .avis ul { margin:6px 0 0; padding-left:20px; }
+.carte { background:var(--carte); border:1px solid var(--trait); border-radius:12px; padding:14px; margin:12px 0; }
+.annonce { display:grid; grid-template-columns:72px 1fr; gap:12px; } .annonce img { width:72px; height:72px; object-fit:cover; border-radius:8px; }
+.annonce strong { display:block; overflow-wrap:anywhere; } .annonce .actions { grid-column:1/-1; display:flex; gap:8px; } .annonce .bouton { min-height:44px; margin:0; font-size:15px; }
+summary { padding:12px 0; color:var(--vert); font-weight:600; cursor:pointer; } details { margin-top:8px; } ol { padding-left:22px; margin:0; } li { margin-bottom:8px; }
+.erreur { color:var(--rouge); }
+#attente { position:fixed; inset:0; z-index:5; background:rgba(247,246,242,.95); display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; text-align:center; }
+.rond { width:44px; height:44px; border:4px solid var(--trait); border-top-color:var(--vert); border-radius:50%; animation:t 1s linear infinite; margin-bottom:16px; } @keyframes t { to { transform:rotate(360deg); } }
+#message { position:fixed; z-index:6; left:16px; right:16px; bottom:calc(16px + env(safe-area-inset-bottom)); max-width:528px; margin:auto; background:#1c1b18; color:#fff; border-radius:12px; padding:14px 16px; }
+@media (prefers-reduced-motion:reduce) { .rond { animation-duration:4s; } }

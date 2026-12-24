@@ -1,0 +1,331 @@
+const $ = id => document.getElementById(id);
+const ecran = $("ecran");
+let donnees; // plateformes, annonces, codePostal, etats, photosMax
+let photos = []; // { blob, url }
+
+/** Crée un élément ; les textes passent par textContent, jamais par du HTML. */
+function el(balise, attributs = {}, ...enfants) {
+  const e = document.createElement(balise);
+  for (const [k, v] of Object.entries(attributs)) {
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k in e && k !== "list") e[k] = v;
+    else e.setAttribute(k, v);
+  }
+  e.append(...enfants.flat().filter(x => x !== null && x !== undefined && x !== false));
+  return e;
+}
+const bouton = (texte, action, principal) => el("button", { type: "button", className: "bouton" + (principal ? " principal" : ""), onclick: action }, texte);
+
+function afficher(...contenu) {
+  ecran.replaceChildren(...contenu.flat().filter(Boolean));
+  $("retour").hidden = !ecran.querySelector("[data-retour]");
+  scrollTo(0, 0);
+}
+const titre = texte => el("h2", { "data-retour": "" }, texte);
+
+let minuteur;
+function dire(texte) {
+  $("message").textContent = texte;
+  $("message").hidden = false;
+  clearTimeout(minuteur);
+  minuteur = setTimeout(() => { $("message").hidden = true; }, 7000);
+}
+
+async function api(chemin, corps, methode) {
+  let r;
+  try {
+    r = await fetch("/api/" + chemin, corps === undefined ? {} : {
+      method: methode ?? "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps)
+    });
+  } catch { throw new Error("Pas de connexion. Réessayez."); }
+  const json = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(json.erreur ?? "Erreur du serveur."), { statut: r.status });
+  return json;
+}
+
+/** Affiche l'attente pendant une action, et l'erreur si elle échoue. */
+async function patienter(texte, action) {
+  $("attente-texte").textContent = texte;
+  $("attente").hidden = false;
+  $("message").hidden = true;
+  try { return await action(); } catch (e) { dire(e.message); return undefined; } finally { $("attente").hidden = true; }
+}
+
+// ---- Accueil ----
+
+async function accueil() {
+  try { donnees = await api("accueil"); } catch (e) {
+    if (e.statut === 401) afficher(el("h2", {}, "Accès personnel"), el("p", {}, "Ouvrez le lien d'accès qui vous a été envoyé pour utiliser l'appli sur ce téléphone."));
+    else afficher(el("p", { className: "erreur" }, e.message), bouton("Réessayer", accueil, true));
+    return;
+  }
+  for (const p of photos) URL.revokeObjectURL(p.url);
+  photos = [];
+  afficher(
+    el("h2", {}, "Vendre un objet"),
+    el("p", {}, "Prenez-le en photo : l'annonce est rédigée pour vous."),
+    selecteurPhotos("Prendre une photo", true, true),
+    selecteurPhotos("Choisir dans la galerie", false),
+    donnees.annonces.length > 0 && el("h3", {}, "Mes annonces"),
+    donnees.annonces.map(carteAnnonce)
+  );
+}
+
+function carteAnnonce(a) {
+  const nomDe = id => donnees.plateformes.find(p => p.id === id)?.nom ?? id;
+  const mots = { en_ligne: "en ligne", a_deposer: "à valider sur le site", retiree: "retirée" };
+  const statuts = Object.entries(a.publications).map(([id, p]) => `${nomDe(id)} : ${mots[p.statut]}`).join(" · ");
+  const lien = Object.values(a.publications).find(p => p.statut === "en_ligne" && p.url);
+  return el("div", { className: "carte annonce" },
+    el("img", { src: `/api/annonces/${a.ref}/photos/${a.photos[0]}`, alt: "", loading: "lazy" }),
+    el("div", {}, el("strong", {}, a.titre ?? "Brouillon"),
+      a.prix ? `${a.prix.toLocaleString("fr-FR")} €` : "", el("div", { className: "doux" }, a.vendue ? "Vendu" : statuts || "Pas encore publiée")),
+    !a.vendue && el("div", { className: "actions" },
+      bouton("Ouvrir", () => relecture(a, null)),
+      lien && el("a", { className: "bouton", href: lien.url, target: "_blank", rel: "noopener" }, "Voir"),
+      statuts && bouton("Vendu", () => vendu(a))));
+}
+
+async function vendu(a) {
+  if (!confirm("Marquer comme vendu et retirer l'annonce ?")) return;
+  const r = await patienter("Retrait de l'annonce…", () => api(`annonces/${a.ref}/vendu`, {}));
+  await accueil();
+  if (r) dire([r.retirees.length && `Retirée de ${r.retirees.join(", ")}.`, r.aRetirer.length && `À retirer vous-même sur ${r.aRetirer.join(", ")}.`].filter(Boolean).join(" ") || "Marqué comme vendu.");
+}
+
+// ---- Photos ----
+
+function selecteurPhotos(texte, camera, principal) {
+  const champ = el("input", { type: "file", accept: "image/*", multiple: !camera, onchange: () => ajouterPhotos([...champ.files]) });
+  if (camera) champ.setAttribute("capture", "environment");
+  return el("label", { className: "bouton" + (principal ? " principal" : "") }, texte, champ);
+}
+
+/** Réduit à 1600 px et réencode : envoi rapide, et position GPS de la photo supprimée. */
+async function reduire(fichier) {
+  const image = await createImageBitmap(fichier, { imageOrientation: "from-image" });
+  const echelle = Math.min(1, 1600 / Math.max(image.width, image.height));
+  const toile = el("canvas", { width: Math.round(image.width * echelle), height: Math.round(image.height * echelle) });
+  toile.getContext("2d").drawImage(image, 0, 0, toile.width, toile.height);
+  image.close();
+  const blob = await new Promise(ok => toile.toBlob(ok, "image/jpeg", 0.85));
+  if (!blob) throw new Error("photo illisible");
+  return { blob, url: URL.createObjectURL(blob) };
+}
+
+async function ajouterPhotos(fichiers) {
+  if (fichiers.length === 0) return;
+  const place = donnees.photosMax - photos.length;
+  await patienter("Préparation des photos…", async () => {
+    let illisibles = 0;
+    for (const f of fichiers.slice(0, place)) {
+      try { photos.push(await reduire(f)); } catch { illisibles++; }
+    }
+    if (illisibles) throw new Error("Une photo n'a pas pu être lue. Reprenez-la avec l'appareil photo.");
+    if (fichiers.length > place) throw new Error(`${donnees.photosMax} photos maximum.`);
+  });
+  if (photos.length) ecranPhotos();
+}
+
+let note = "";
+function ecranPhotos() {
+  const zoneNote = el("textarea", { value: note, maxLength: 1000, style: "min-height:90px", placeholder: "Ex. : acheté en 2023, fonctionne, rayure au dos", oninput: () => { note = zoneNote.value; } });
+  afficher(
+    titre("Vos photos"),
+    el("div", { className: "photos" }, photos.map((p, i) => el("div", {},
+      el("img", { src: p.url, alt: `Photo ${i + 1}` }),
+      el("button", { type: "button", "aria-label": `Retirer la photo ${i + 1}`, onclick: () => {
+        URL.revokeObjectURL(p.url); photos.splice(i, 1);
+        photos.length ? ecranPhotos() : accueil();
+      } }, "×")))),
+    el("p", { className: "doux" }, "Ajoutez l'étiquette, la référence et les défauts : l'annonce sera plus précise."),
+    photos.length < donnees.photosMax && selecteurPhotos("Ajouter une photo", true),
+    photos.length < donnees.photosMax && selecteurPhotos("Ajouter depuis la galerie", false),
+    el("label", { className: "champ" }, "Ce que l'acheteur doit savoir ", el("small", {}, "(facultatif)"), zoneNote),
+    bouton("Rédiger mon annonce", rediger, true)
+  );
+}
+
+const enBase64 = blob => new Promise((ok, ko) => {
+  const l = new FileReader();
+  l.onload = () => ok(l.result.slice(l.result.indexOf(",") + 1));
+  l.onerror = () => ko(new Error("Photo illisible."));
+  l.readAsDataURL(blob);
+});
+
+async function rediger() {
+  let annonce = await patienter("Envoi des photos…", async () =>
+    api("annonces", { photos: await Promise.all(photos.map(p => enBase64(p.blob))) }));
+  if (!annonce) return;
+  const remplie = await patienter("L'IA regarde vos photos et rédige l'annonce…", () => api(`annonces/${annonce.ref}/rediger`, { note }));
+  note = "";
+  // Si l'IA échoue, le vendeur garde ses photos et remplit l'annonce lui-même
+  relecture(remplie ?? annonce, remplie?.prixSuggere ?? null);
+}
+
+// ---- Relecture et choix de l'application ----
+
+function relecture(a, prixSuggere) {
+  const champ = (nom, controle, aide) => el("label", { className: "champ" }, nom, aide && el("small", {}, " " + aide), controle);
+  const c = {
+    titre: el("input", { value: a.titre ?? "", maxLength: 80 }),
+    description: el("textarea", { value: a.description ?? "", maxLength: 3500 }),
+    prix: el("input", { value: String(a.prix ?? prixSuggere ?? "").replace(".", ","), inputMode: "decimal" }),
+    codePostal: el("input", { value: a.codePostal ?? donnees.codePostal, inputMode: "numeric", maxLength: 5, autocomplete: "postal-code" }),
+    etat: el("select", {}, el("option", { value: "" }, "Choisir…"), Object.entries(donnees.etats).map(([v, t]) => el("option", { value: v }, t)))
+  };
+  c.etat.value = a.etat ?? "";
+  const lire = () => ({
+    titre: c.titre.value, description: c.description.value, etat: c.etat.value || undefined,
+    prix: Number(c.prix.value.replace(/\s/g, "").replace(",", ".")) || undefined, codePostal: c.codePostal.value.trim()
+  });
+  const enregistrer = () => api(`annonces/${a.ref}`, lire(), "PATCH");
+
+  const applis = donnees.plateformes.map(p => {
+    const deja = a.publications[p.id]?.statut === "en_ligne";
+    const case_ = el("input", { type: "checkbox", value: p.id, disabled: Boolean(p.indisponible) });
+    return el("label", { className: "choix" }, case_,
+      el("span", {}, p.nom, el("small", {}, p.indisponible?.raison ?? (deja && p.mode === "automatique" ? "Déjà en ligne : sera mise à jour"
+        : p.mode === "automatique" ? "Mise en ligne automatique" : "Remplie pour vous, vous validez sur le site"))),
+      p.indisponible?.connexion && el("a", { href: p.indisponible.connexion, onclick: async e => {
+        e.preventDefault();
+        // Le brouillon est gardé pendant l'aller-retour sur eBay, même incomplet
+        await enregistrer().catch(() => {});
+        location.href = p.indisponible.connexion;
+      } }, "Connecter"));
+  });
+
+  afficher(
+    titre("Relisez votre annonce"),
+    el("div", { className: "photos" }, a.photos.map(n => el("div", {}, el("img", { src: `/api/annonces/${a.ref}/photos/${n}`, alt: "" })))),
+    a.avertissements.length > 0 && el("div", { className: "avis" }, "À vérifier :", el("ul", {}, a.avertissements.map(t => el("li", {}, t)))),
+    champ("Titre", c.titre), champ("Description", c.description),
+    champ("État", c.etat, "(vous en êtes responsable)"),
+    el("div", { className: "deux" }, champ("Prix (€)", c.prix, a.prix || !prixSuggere ? "" : "estimé par l'IA"), champ("Code postal", c.codePostal)),
+    el("h3", {}, "Où la publier ?"), applis,
+    bouton("Publier", async () => {
+      const choisies = applis.map(l => l.querySelector("input")).filter(i => i.checked).map(i => i.value);
+      if (choisies.length === 0) return dire("Choisissez au moins une application.");
+      const v = lire();
+      if (!v.titre.trim() || !v.description.trim() || !v.etat || !v.prix || !v.codePostal) return dire("Remplissez le titre, la description, l'état, le prix et le code postal.");
+      const maj = await patienter("Enregistrement…", enregistrer);
+      if (maj) publierSur(maj, choisies, []);
+    }, true)
+  );
+}
+
+// ---- Publication ----
+
+/** Publie sur chaque application choisie, en ne demandant au vendeur que ce qui manque. */
+async function publierSur(a, restantes, resultats) {
+  const [id, ...suite] = restantes;
+  if (!id) return bilan(a, resultats);
+  const p = donnees.plateformes.find(x => x.id === id);
+  const continuer = r => publierSur(a, suite, [...resultats, { p, ...r }]);
+
+  const mettreEnLigne = async () => {
+    let r;
+    await patienter(p.mode === "automatique" ? `Mise en ligne sur ${p.nom}…` : `Préparation pour ${p.nom}…`, async () => {
+      try { r = { publication: await api(`annonces/${a.ref}/${id}/publier`, {}) }; } catch (e) { r = { erreur: e.message }; }
+    });
+    return continuer(r);
+  };
+  const preparer = async (reponses, ia) => {
+    let questions, erreur;
+    await patienter(`Préparation pour ${p.nom}…`, async () => {
+      try { questions = await api(`annonces/${a.ref}/${id}/preparer`, { reponses, ia }); } catch (e) { erreur = e.message; }
+    });
+    if (erreur) return continuer({ erreur });
+    if (questions.every(q => q.reponse)) return mettreEnLigne();
+    formulaire(questions);
+  };
+  const formulaire = questions => {
+    const champs = questions.filter(q => !q.reponse || q.cle === "categorie").map((q, i) => {
+      let c;
+      if (q.libre) {
+        const liste = el("datalist", { id: `liste${i}` }, (q.choix ?? []).map(x => el("option", { value: x.valeur })));
+        c = el("input", { value: q.reponse ?? "", maxLength: 65, list: liste.id });
+        return { q, c, vue: el("label", { className: "champ" }, q.libelle, c, liste) };
+      }
+      c = el("select", {}, el("option", { value: "" }, "Choisir…"), q.choix.map(x => el("option", { value: x.valeur }, x.libelle)));
+      c.value = q.reponse ?? "";
+      return { q, c, vue: el("label", { className: "champ" }, q.libelle, c) };
+    });
+    afficher(titre(`Encore un détail pour ${p.nom}`),
+      el("p", {}, "Ces informations sont obligatoires et ne se voient pas sur les photos."),
+      champs.map(x => x.vue),
+      bouton("Continuer", () => {
+        if (champs.some(x => !x.c.value.trim())) return dire("Répondez à toutes les questions.");
+        const categorie = champs.find(x => x.q.cle === "categorie");
+        // Une nouvelle catégorie amène de nouvelles questions : l'IA y répond d'abord
+        preparer(Object.fromEntries(champs.map(x => [x.q.cle, x.c.value.trim()])), Boolean(categorie && categorie.c.value !== categorie.q.reponse));
+      }, true));
+  };
+  return preparer({}, true);
+}
+
+function bilan(a, resultats) {
+  afficher(titre("Résultat"), resultats.map(({ p, publication, erreur }) => {
+    if (erreur) return el("div", { className: "carte" }, el("strong", {}, p.nom), el("p", { className: "erreur" }, erreur), bouton("Corriger l'annonce", () => relecture(a, null)));
+    if (publication.statut === "en_ligne") return el("div", { className: "carte" }, el("strong", {}, `En ligne sur ${p.nom}`),
+      el("a", { className: "bouton", href: publication.url, target: "_blank", rel: "noopener" }, "Voir l'annonce"));
+    return depotAssiste(a, p, publication);
+  }), bouton("Terminé", accueil));
+}
+
+function depotAssiste(a, p, publication) {
+  const copier = (nom, texte) => {
+    const b = bouton(`Copier ${nom}`, async () => {
+      try { await navigator.clipboard.writeText(texte); b.textContent = `Copié : ${nom}`; } catch { dire("Copie refusée par le téléphone."); }
+    });
+    return b;
+  };
+  // Fichiers chargés d'avance : le partage doit partir aussitôt après l'appui
+  const partage = bouton("Enregistrer les photos", async () => {
+    try { await navigator.share({ files: partage.fichiers }); } catch (e) { if (e.name !== "AbortError") dire("Partage impossible sur ce téléphone."); }
+  });
+  partage.hidden = true;
+  Promise.all(a.photos.map(async n => {
+    const b = await (await fetch(`/api/annonces/${a.ref}/photos/${n}`)).blob();
+    return new File([b], n, { type: b.type });
+  })).then(f => { partage.fichiers = f; partage.hidden = !navigator.canShare?.({ files: f }); }).catch(() => {});
+  return el("div", { className: "carte" }, el("strong", {}, `${p.nom} : prête, il reste à valider`),
+    el("p", { className: "doux" }, `${p.nom} s'ouvre et vous demande de vous connecter si besoin. Photos, titre, description et prix se remplissent seuls ; vous relisez et validez.`),
+    bouton(`Envoyer sur ${p.nom}`, () => {
+      // Onglet ouvert avant l'appel au serveur, sinon le téléphone le bloque
+      const onglet = window.open("", "_blank");
+      patienter(`Ouverture de ${p.nom}…`, async () => {
+        try {
+          const { url } = await api(`annonces/${a.ref}/${p.id}/lien`, {});
+          if (onglet) { onglet.opener = null; onglet.location.replace(url); } else location.assign(url);
+        } catch (e) { onglet?.close(); throw e; }
+      });
+    }, true),
+    el("details", {}, el("summary", {}, "Première fois : activer le remplissage"),
+      el("ol", {},
+        el("li", {}, "Android : installez Firefox, puis son extension Violentmonkey. iPhone : installez l'app gratuite « Userscripts », puis activez-la dans Réglages > Safari > Extensions."),
+        el("li", {}, el("a", { href: "/leboncoin.user.js", target: "_blank" }, "Ouvrez ce script"), " dans ce navigateur et acceptez l'installation."),
+        el("li", {}, "Revenez ici et appuyez sur « Envoyer ». Utilisez toujours ce navigateur pour vendre."))),
+    el("details", {}, el("summary", {}, "Remplir à la main"),
+      partage, copier("le titre", a.titre), copier("la description", a.description), copier("le prix", String(a.prix)),
+      el("a", { className: "bouton", href: publication.url, target: "_blank", rel: "noopener" }, `Ouvrir ${p.nom}`)),
+    bouton("C'est en ligne", async e => {
+      if (await patienter("Enregistrement…", () => api(`annonces/${a.ref}/${p.id}/confirmer`, {}))) { e.target.textContent = "Noté : en ligne"; e.target.disabled = true; }
+    }));
+}
+
+// ---- Démarrage ----
+
+$("retour").addEventListener("click", accueil);
+
+async function demarrer() {
+  const acces = /^#acces=(.+)$/.exec(location.hash)?.[1];
+  const ebay = new URLSearchParams(location.search).get("ebay");
+  history.replaceState(null, "", "/");
+  if (acces) await api("session", { acces }).catch(e => dire(e.message));
+  await accueil();
+  if (ebay === "ok") dire("Compte eBay connecté. Ouvrez votre annonce pour la publier.");
+  if (ebay === "echec") dire("La connexion eBay n'a pas abouti. Réessayez.");
+}
+addEventListener("hashchange", demarrer);
+demarrer();

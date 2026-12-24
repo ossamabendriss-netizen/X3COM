@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14532d">
+<title>Photo → Annonce</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><button id="retour" hidden aria-label="Retour à l'accueil">←</button><h1>Photo → Annonce</h1></header>
+<main id="ecran" aria-live="polite"></main>
+<div id="attente" role="status" hidden><div class="rond"></div><p id="attente-texte"></p></div>
+<div id="message" role="alert" hidden></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

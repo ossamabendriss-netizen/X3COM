@@ -1,0 +1,183 @@
+import assert from "node:assert/strict";
+import { after, beforeEach, test } from "node:test";
+import type { AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { Client } from "@modelcontextprotocol/client";
+import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { creerApp } from "../src/app.js";
+import type { Config } from "../src/config.js";
+import { Service } from "../src/service.js";
+import { fausseConfig, fausseIA, fauxEbay, JPEG } from "./faux.js";
+
+let ebay: Awaited<ReturnType<typeof fauxEbay>>;
+let service: Service;
+let config: Config;
+const C = "karim";
+
+beforeEach(async () => {
+  ebay?.fermer();
+  ebay = await fauxEbay();
+  config = await fausseConfig(ebay.base);
+  service = new Service(config, fausseIA);
+  await service.stockage.donnerAcces(C);
+  await service.stockage.modifierCompte(C, c => { c.ebay = { refreshToken: "R", expireLe: "2030-01-01" }; });
+});
+after(() => ebay.fermer());
+
+async function brouillon() {
+  const { ref } = await service.stockage.creer(C, [JPEG, JPEG]);
+  const r = await service.rediger(C, ref, "");
+  assert.equal(r.prix, undefined, "le prix suggéré n'est pas validé d'office");
+  await service.modifier(C, ref, { prix: 250, codePostal: "75011" });
+  return ref;
+}
+const completer = (ref: string) => service.preparer(C, ref, "ebay", { "politique:livraison": "L2", "aspect:Opérateur": "Débloqué" });
+
+test("eBay : l'IA répond à ce qu'elle voit, le vendeur au reste, puis mise en ligne", async () => {
+  const ref = await brouillon();
+  const q = await service.preparer(C, ref, "ebay");
+  assert.deepEqual(q.filter(x => !x.reponse).map(x => x.cle), ["politique:livraison", "aspect:Opérateur"]);
+  await assert.rejects(service.publier(C, ref, "ebay"), /À compléter/);
+  assert.equal(ebay.etat.offres.size, 0);
+
+  assert.ok((await completer(ref)).every(x => x.reponse));
+  const p = await service.publier(C, ref, "ebay");
+  assert.equal(p.url, "https://www.ebay.fr/itm/1100");
+  const article = ebay.etat.articles.get(ref);
+  assert.equal(article.condition, "USED_EXCELLENT"); // 3000 : seul état « occasion » accepté ici
+  assert.equal(article.conditionDescription, "Bon état");
+  assert.deepEqual(article.product.aspects, { Marque: ["Apple"], "Opérateur": ["Débloqué"] });
+  assert.equal(article.product.imageUrls.length, 2);
+  const offre = ebay.etat.offres.get(ref);
+  assert.deepEqual(offre.pricingSummary.price, { currency: "EUR", value: "250.00" });
+  assert.equal(offre.merchantLocationKey, "FR75011");
+  assert.equal(offre.listingPolicies.fulfillmentPolicyId, "L2");
+
+  // Le choix de livraison est mémorisé pour l'annonce suivante
+  const suivante = await service.preparer(C, await brouillon(), "ebay");
+  assert.deepEqual(suivante.filter(x => !x.reponse).map(x => x.cle), ["aspect:Opérateur"]);
+});
+
+test("eBay : une panne pendant la publication ne crée pas de doublon", async () => {
+  const ref = await brouillon();
+  await completer(ref);
+  ebay.etat.panne = "/publish";
+  await assert.rejects(service.publier(C, ref, "ebay"), /panne simulée/);
+  ebay.etat.panne = "";
+  await service.publier(C, ref, "ebay");
+  await service.modifier(C, ref, { prix: 230 });
+  await service.publier(C, ref, "ebay");
+  assert.equal(ebay.etat.offres.size, 1);
+  assert.equal(ebay.etat.offres.get(ref).pricingSummary.price.value, "230.00");
+  assert.equal(ebay.etat.appels.filter(a => a.url.endsWith("/publish")).length, 2);
+});
+
+test("eBay : l'état n'est jamais embelli, la question est posée", async () => {
+  ebay.etat.conditions = ["1000", "1500"];
+  const ref = await brouillon();
+  const q = await completer(ref);
+  assert.deepEqual(q.filter(x => !x.reponse).map(x => x.cle), ["etat"]);
+});
+
+test("eBay : autorisation retirée, le client est invité à se reconnecter", async () => {
+  const ref = await brouillon();
+  ebay.etat.autorisation = false;
+  await assert.rejects(service.preparer(C, ref, "ebay"), /Reconnectez/);
+  assert.equal((await service.stockage.compte(C)).ebay, undefined);
+});
+
+test("leboncoin : jamais annoncé en ligne sans confirmation, et vente signalée", async () => {
+  const ref = await brouillon();
+  await completer(ref);
+  await service.publier(C, ref, "ebay");
+  assert.equal((await service.publier(C, ref, "leboncoin")).statut, "a_deposer");
+  await service.confirmerDepot(C, ref, "leboncoin");
+  assert.deepEqual(await service.vendu(C, ref), { retirees: ["eBay"], aRetirer: ["leboncoin"] });
+  assert.equal(ebay.etat.offres.get(ref).status, "UNPUBLISHED");
+  await assert.rejects(service.publier(C, ref, "ebay"), /vendu/);
+});
+
+test("coordonnées dans le texte refusées", async () => {
+  const ref = await brouillon();
+  for (const t of ["Appelez le 06 12 34 56 78 vite", "Ecrivez à moi@exemple.fr svp", "Voir https://exemple.fr"]) {
+    await service.modifier(C, ref, { description: t });
+    await assert.rejects(service.publier(C, ref, "leboncoin"), /Retirez/);
+  }
+});
+
+test("web : accès protégé, clients cloisonnés, connexion eBay liée au client", async () => {
+  const serveur = creerApp(service, config).listen(0);
+  after(() => serveur.close());
+  const base = `http://127.0.0.1:${(serveur.address() as AddressInfo).port}`;
+  const entrer = async (id: string) => {
+    const r = await fetch(`${base}/api/session`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ acces: await service.stockage.donnerAcces(id) }) });
+    assert.match(r.headers.get("set-cookie")!, /HttpOnly/);
+    return { cookie: r.headers.get("set-cookie")!.split(";")[0]! };
+  };
+  assert.equal((await fetch(`${base}/api/accueil`)).status, 401);
+  assert.equal((await fetch(`${base}/api/accueil`, { headers: { cookie: "acces=karim.faux" } })).status, 401);
+  const karim = await entrer(C);
+  const lina = await entrer("lina");
+  const ref = await brouillon();
+  const photo = `${base}/api/annonces/${ref}/photos/1.jpg`;
+  assert.equal((await fetch(photo, { headers: karim })).status, 200);
+  assert.equal((await fetch(photo, { headers: lina })).status, 404);
+  assert.equal((await fetch(`${base}/api/annonces/${ref}/photos/..%2Fannonce.json`, { headers: karim })).status, 404);
+
+  const aller = async () => new URL((await fetch(`${base}/ebay/connexion`, { headers: karim, redirect: "manual" })).headers.get("location")!).searchParams.get("state");
+  const retour = async (state: string | null, qui: { cookie: string }) => (await fetch(`${base}/ebay/retour?code=x&state=${state}`, { headers: qui, redirect: "manual" })).headers.get("location");
+  assert.equal(await retour(await aller(), lina), "/?ebay=echec");
+  assert.equal((await service.stockage.compte("lina")).ebay, undefined);
+  assert.equal(await retour(await aller(), karim), "/?ebay=ok");
+});
+
+test("leboncoin : le lien d'envoi expire", async () => {
+  const ref = await brouillon();
+  await assert.rejects(service.lienDepot(C, ref), /Préparez/);
+  await service.publier(C, ref, "leboncoin");
+  const jeton = (await service.lienDepot(C, ref)).split("#photo-annonce=")[1]!;
+  const d = await service.lireDepot(jeton);
+  assert.equal(d.photos.length, 2);
+  assert.equal(d.prix, 250);
+  const horloge = Date.now;
+  Date.now = () => horloge() + 11 * 60_000;
+  try { await assert.rejects(service.lireDepot(jeton), /expiré/); } finally { Date.now = horloge; }
+});
+
+test("limite quotidienne de l'IA", async () => {
+  config.iaMaxParJour = 1;
+  const { ref } = await service.stockage.creer(C, [JPEG]);
+  await service.rediger(C, ref, "");
+  await assert.rejects(service.rediger(C, ref, ""), /Limite/);
+});
+
+test("MCP : un serveur par plateforme, création puis publication", async () => {
+  const photo = join(config.donnees, "p.jpg");
+  await writeFile(photo, JPEG);
+  const ouvrir = async (...args: string[]) => {
+    const c = new Client({ name: "test", version: "1.0.0" });
+    await c.connect(new StdioClientTransport({
+      command: "node", args: [fileURLToPath(new URL("../dist/mcp.js", import.meta.url)), "--client", C, ...args],
+      env: { ...getDefaultEnvironment(), DONNEES: config.donnees }
+    }));
+    return c;
+  };
+  const eb = await ouvrir("--plateforme", "ebay");
+  assert.deepEqual((await eb.listTools()).tools.map(t => t.name).sort(), ["ebay_creer", "ebay_lister", "ebay_marquer_vendu", "ebay_preparer", "ebay_publier"]);
+  await eb.close();
+
+  const lbc = await ouvrir("--plateforme", "leboncoin");
+  const appeler = async (name: string, a: object) => {
+    const r = await lbc.callTool({ name, arguments: a as Record<string, unknown> });
+    return { erreur: r.isError, texte: (r.content as any)[0].text as string };
+  };
+  const champs = { titre: "Vélo enfant 16 pouces", description: "Vélo rouge, pneus usés.", prix: 40, etat: "bon", codePostal: "69003", photos: [photo] };
+  assert.ok((await appeler("leboncoin_creer", { ...champs, prix: -1 })).erreur);
+  const { ref } = JSON.parse((await appeler("leboncoin_creer", champs)).texte);
+  const p = JSON.parse((await appeler("leboncoin_publier", { ref })).texte);
+  assert.equal(p.statut, "a_deposer");
+  assert.equal(p.titre, champs.titre);
+  await lbc.close();
+});

@@ -1,0 +1,5 @@
+node_modules
+dist
+donnees
+.env
+tests

@@ -1,0 +1,29 @@
+{
+  "name": "annonces-auto",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Photos depuis le téléphone -> annonce rédigée par IA -> publication sur la plateforme choisie (appli web + serveurs MCP)",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/web.js",
+    "dev": "tsx watch src/web.ts",
+    "client": "tsx src/client-cli.ts",
+    "mcp": "node dist/mcp.js",
+    "test": "npm run build && node --import tsx --test tests/*.test.ts"
+  },
+  "engines": { "node": ">=20.12" },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "express": "^5.1.0",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.9.3"
+  }
+}
