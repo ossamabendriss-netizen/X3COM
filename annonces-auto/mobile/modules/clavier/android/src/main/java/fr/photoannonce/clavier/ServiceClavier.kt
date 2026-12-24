@@ -16,7 +16,8 @@ import android.widget.TextView
 private const val DUREE = 15 * 60_000L
 
 /**
- * Clavier qui écrit le titre, la description ou le prix de l'annonce dans le champ que le vendeur touche.
+ * Clavier qui écrit le titre, la description ou le prix de l'annonce dans le champ que le vendeur touche,
+ * puis passe au champ suivant si le site le propose.
  * Il vérifie seulement que le champ est vide, n'en garde rien et n'envoie rien.
  */
 class ServiceClavier : InputMethodService() {
@@ -61,7 +62,15 @@ class ServiceClavier : InputMethodService() {
     // Sans réponse du champ, on ne sait pas s'il est vide : on n'écrit pas
     val vide = currentInputConnection?.run { getTextBeforeCursor(1, 0)?.isEmpty() == true && getTextAfterCursor(1, 0)?.isEmpty() == true }
     noter(champ, indice, cle, vide)
-    if (cle != null && vide == true) ecrire(cle)
+    if (cle != null && vide == true) {
+      ecrire(cle)
+      // Même effet que la touche « Suivant » : le champ suivant se remplit à son tour. Jamais « Valider » ni « Envoyer ».
+      if (champ.imeOptions and EditorInfo.IME_MASK_ACTION == EditorInfo.IME_ACTION_NEXT) {
+        currentInputConnection?.performEditorAction(EditorInfo.IME_ACTION_NEXT)
+      }
+    } else if (cle == null && memoire.getStringSet(ECRITS, emptySet()).orEmpty().size == CHAMPS.size && Build.VERSION.SDK_INT >= 28) {
+      switchToPreviousInputMethod() // tout est écrit : le vendeur retrouve son clavier
+    }
   }
 
   /** Version d'essai seulement : décrit le champ, jamais ce qu'il contient. */

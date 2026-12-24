@@ -16,7 +16,7 @@ Vinted interdit tout logiciel externe sur son site et Facebook les accès automa
 
 L'application Android contient un clavier, « Photo Annonce ». Après « Envoyer sur Vinted », les photos sont dans la galerie et Vinted s'ouvre. Le vendeur touche un champ vide : le titre, la description ou le prix s'y écrit, une seule fois par annonce et pendant 15 minutes. S'il se trompe de champ ou ne le reconnaît pas, le vendeur a les touches « Titre », « Description », « Prix » et « Effacer le champ ». Il choisit lui-même les photos et la catégorie, puis valide.
 
-Le remplissage au toucher ne marche que dans les applications Vinted et Facebook (`Choix.kt`) ; ailleurs, on appuie sur une touche. Ce clavier ne pilote pas l'application du site et n'appuie sur rien, mais les conditions de Vinted sont rédigées largement (« external software tools ») : le risque est faible, pas nul. iPhone : copier-coller pour l'instant.
+Le remplissage au toucher ne marche que dans les applications Vinted et Facebook (`Choix.kt`) ; ailleurs, on appuie sur une touche. Après avoir écrit, le clavier passe au champ suivant si le site le propose, puis rend la main au clavier habituel quand tout est écrit. Il n'appuie sur aucun bouton du site et ne valide jamais, mais les conditions de Vinted sont rédigées largement (« external software tools ») : le risque est faible, pas nul. iPhone : copier-coller pour l'instant.
 
 Publication entièrement automatique, par les voies officielles :
 

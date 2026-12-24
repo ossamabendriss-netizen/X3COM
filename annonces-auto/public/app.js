@@ -207,6 +207,11 @@ async function rediger() {
 
 // ---- Relecture et choix de l'application ----
 
+/** Sites choisis la dernière fois, cochés d'avance. */
+function sitesHabituels() {
+  try { return JSON.parse(localStorage.getItem("sites")) ?? []; } catch { return []; }
+}
+
 function relecture(a, prixSuggere, chercherPrix) {
   const enTexte = n => String(n ?? "").replace(".", ",");
   let prixSaisi = false;
@@ -250,7 +255,7 @@ function relecture(a, prixSuggere, chercherPrix) {
 
   const applis = donnees.plateformes.map(p => {
     const deja = a.publications[p.id]?.statut === "en_ligne";
-    const case_ = el("input", { type: "checkbox", value: p.id, disabled: Boolean(p.indisponible) });
+    const case_ = el("input", { type: "checkbox", value: p.id, disabled: Boolean(p.indisponible), checked: !p.indisponible && sitesHabituels().includes(p.id) });
     return el("label", { className: "choix" }, case_,
       el("span", {}, p.nom, el("small", {}, p.indisponible?.raison ?? (deja && p.mode === "automatique" ? "Déjà en ligne : sera mise à jour"
         : [p.conseil, p.mode === "automatique" ? "Mise en ligne automatique" : p.remplissage ? "Remplie pour vous, vous validez sur le site" : p.id !== "autre" && "Prête à coller, vous validez sur le site"].filter(Boolean).join(". ")))),
@@ -273,6 +278,7 @@ function relecture(a, prixSuggere, chercherPrix) {
     bouton("Publier", async () => {
       const choisies = applis.map(l => l.querySelector("input")).filter(i => i.checked).map(i => i.value);
       if (choisies.length === 0) return dire("Choisissez au moins une application.");
+      try { localStorage.setItem("sites", JSON.stringify(choisies)); } catch { /* sans mémoire */ }
       const v = lire();
       if (!v.titre.trim() || !v.description.trim() || !v.etat || !v.prix || !v.codePostal) return dire("Remplissez le titre, la description, l'état, le prix et le code postal.");
       const maj = await patienter("Enregistrement…", enregistrer);
@@ -333,13 +339,52 @@ async function publierSur(a, restantes, resultats) {
 }
 
 function bilan(a, resultats) {
-  afficher(titre("Résultat"), resultats.map(({ p, publication, erreur }) => {
+  enChaine(a, resultats.filter(r => r.publication?.statut === "a_deposer"));
+  const suite = el("div", { id: "suite" });
+  afficher(titre("Résultat"), suite, resultats.map(({ p, publication, erreur }) => {
     if (erreur) return el("div", { className: "carte" }, el("strong", {}, p.nom), el("p", { className: "erreur" }, erreur), bouton("Corriger l'annonce", () => relecture(a, null)));
     if (publication.statut === "en_ligne") return el("div", { className: "carte" }, el("strong", {}, `En ligne sur ${p.nom}`),
       el("a", { className: "bouton", href: publication.url, target: "_blank", rel: "noopener" }, "Voir l'annonce"));
     return depotAssiste(a, p, publication);
   }), bouton("Terminé", accueil));
 }
+
+let auRetour; // que faire quand le vendeur revient d'un site
+addEventListener("retour-appli", () => auRetour?.());
+
+/** Dans l'appli Android, les sites s'ouvrent l'un après l'autre sans repasser par la liste. */
+function enChaine(a, depots) {
+  auRetour = undefined;
+  const file = avecClavier ? depots.filter(d => d.publication.url) : [];
+  const ouvrir = i => {
+    const { p } = file[i], suivant = file[i + 1]?.p;
+    auRetour = () => {
+      const zone = $("suite");
+      if (!zone) return;
+      const avancer = async enLigne => {
+        if (enLigne && !await patienter("Enregistrement…", () => api(`annonces/${a.ref}/${p.id}/confirmer`, {}))) return;
+        zone.replaceChildren();
+        if (suivant) ouvrir(i + 1); else { await accueil(); dire("C'est fini. Marquez l'objet « Vendu » quand il est parti."); }
+      };
+      zone.replaceChildren(el("div", { className: "carte" }, el("strong", {}, `Publiée sur ${p.nom} ?`),
+        bouton(suivant ? `Oui, passer à ${suivant.nom}` : "Oui, terminer", () => avancer(true), true),
+        bouton(suivant ? `Non, passer à ${suivant.nom}` : "Non, terminer", () => avancer(false)),
+        bouton(`Rouvrir ${p.nom}`, () => ouvrir(i))));
+      scrollTo(0, 0);
+    };
+    envoyerSur(a, p, file[i].publication);
+  };
+  if (file.length) ouvrir(0);
+}
+
+const photosEnBase64 = a => Promise.all(a.photos.map(async n => enBase64(await (await fetch(`/api/annonces/${a.ref}/photos/${n}`)).blob())));
+
+/** Dans l'appli : ouvre le site, prêt à être rempli. */
+const envoyerSur = (a, p, publication) => patienter(`Ouverture de ${p.nom}…`, async () => {
+  if (p.remplissage) return demanderAppli("leboncoin", await api(`annonces/${a.ref}/${p.id}/lien`, {}));
+  demanderAppli("remplir", { nom: p.nom, url: publication.url, photos: await photosEnBase64(a),
+    textes: { titre: a.titre, description: a.description, prix: String(a.prix).replace(".", ",") } });
+});
 
 function depotAssiste(a, p, publication) {
   const copier = (nom, texte) => {
@@ -369,23 +414,19 @@ function depotAssiste(a, p, publication) {
   const aLaMain = [partage, copier("le titre", a.titre), copier("la description", a.description), copier("le prix", String(a.prix).replace(".", ",")),
     copier("toute l'annonce", entiere),
     publication.url && el("a", { className: "bouton principal", href: publication.url, target: "_blank", rel: "noopener" }, `Ouvrir ${p.nom}`)];
-  const texteDuPrix = String(a.prix).replace(".", ",");
-  const envoyer = bouton(`Envoyer sur ${p.nom}`, () => {
-    if (!partage.donnees) return dire("Les photos se préparent, réessayez dans un instant.");
-    demanderAppli("remplir", { nom: p.nom, url: publication.url, photos: partage.donnees, textes: { titre: a.titre, description: a.description, prix: texteDuPrix } });
-  }, true);
+  const envoyer = bouton(`Envoyer sur ${p.nom}`, () => envoyerSur(a, p, publication), true);
   const enLigne = bouton("C'est en ligne", async e => {
     if (await patienter("Enregistrement…", () => api(`annonces/${a.ref}/${p.id}/confirmer`, {}))) { e.target.textContent = "Noté : en ligne"; e.target.disabled = true; }
   });
   if (!p.remplissage && avecClavier && publication.url) return el("div", { className: "carte" }, el("strong", {}, `${p.nom} : prête à déposer`),
-    el("p", { className: "doux" }, `Les photos vont dans votre galerie et ${p.nom} s'ouvre. Touchez un champ : le texte s'écrit. S'il reste vide, appuyez sur « Titre », « Description » ou « Prix » en bas de l'écran. Vous choisissez les photos et la catégorie, puis vous validez.`),
+    el("p", { className: "doux" }, `Les photos vont dans votre galerie et ${p.nom} s'ouvre. Touchez le titre : les textes s'écrivent. Si un champ reste vide, touchez-le, ou appuyez sur « Titre », « Description » ou « Prix » en bas de l'écran. Vous choisissez les photos et la catégorie, puis vous validez.`),
     envoyer, el("details", {}, el("summary", {}, "Remplir par copier-coller"), aLaMain), enLigne);
   if (!p.remplissage) return el("div", { className: "carte" }, el("strong", {}, `${p.nom} : prête à coller`),
     el("p", { className: "doux" }, "Enregistrez les photos, ouvrez le site, puis revenez ici copier chaque texte. Vous validez vous-même, depuis votre compte."), aLaMain, enLigne);
   return el("div", { className: "carte" }, el("strong", {}, `${p.nom} : prête, il reste à valider`),
     el("p", { className: "doux" }, `${p.nom} s'ouvre et vous demande de vous connecter si besoin. Photos, titre, description et prix se remplissent seuls ; vous relisez et validez.`),
     bouton(`Envoyer sur ${p.nom}`, () => {
-      if (dansAppli) return patienter(`Ouverture de ${p.nom}…`, async () => demanderAppli("leboncoin", await api(`annonces/${a.ref}/${p.id}/lien`, {})));
+      if (dansAppli) return envoyerSur(a, p, publication);
       // Onglet ouvert avant l'appel au serveur, sinon le téléphone le bloque
       const onglet = window.open("", "_blank");
       patienter(`Ouverture de ${p.nom}…`, async () => {

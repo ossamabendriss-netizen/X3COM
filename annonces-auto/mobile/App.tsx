@@ -4,12 +4,12 @@ import { File, Paths } from "expo-file-system";
 import { Asset, requestPermissionsAsync } from "expo-media-library";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, BackHandler, Linking, Modal, Platform, Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, AppState, BackHandler, Linking, Modal, Platform, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import clavier, { type Textes } from "./modules/clavier";
 import { html as pageEssai } from "./page-essai.json";
-import { destination, injection, lireJeton } from "./regles";
+import { destination, injection, lireJeton, RELEVE } from "./regles";
 import { script } from "./script-leboncoin.json";
 
 const { serveur, remplissageLeboncoin, essai } = Constants.expoConfig!.extra as { serveur: string; remplissageLeboncoin: boolean; essai?: boolean };
@@ -21,7 +21,7 @@ if (essai) clavier?.suivre(true);
 const envoyerJournal = () => Share.share({ message: [
   `Photo Annonce, essai ${Constants.expoConfig!.version}`, `${Platform.OS} ${Platform.Version}`,
   clavier ? `clavier : activé ${clavier.estActive()}, choisi ${clavier.estChoisi()}` : "clavier absent",
-  "--- appli", ...journal.slice(-40), "--- clavier", clavier?.journal() || "aucun champ touché"
+  "--- appli", ...journal.slice(-80), "--- clavier", clavier?.journal() || "aucun champ touché"
 ].join("\n") });
 
 const VERT = "#14532d";
@@ -50,14 +50,19 @@ async function clavierChoisi() {
   return clavier!.estChoisi();
 }
 
-async function remplirAilleurs(d: Extract<Demande, { type: "remplir" }>) {
+type Remplir = Extract<Demande, { type: "remplir" }>;
+let enAttente: Remplir | undefined; // reprise automatique une fois le clavier activé
+let ailleurs = false; // le vendeur est parti sur un site
+
+async function remplirAilleurs(d: Remplir) {
   if (!d.url.startsWith("https://")) return;
+  enAttente = undefined;
   if (!clavier) return void await Linking.openURL(d.url);
   clavier.definir(d.textes);
   if (!clavier.estActive()) {
     return Alert.alert("Activez le clavier Photo Annonce",
-      "À faire une seule fois. Dans la liste qui s'ouvre, activez « Photo Annonce », puis revenez ici et appuyez de nouveau sur « Envoyer ».\n\nAndroid affiche le même avertissement pour tous les claviers. Celui-ci ne lit pas ce que vous tapez et n'envoie rien.",
-      [{ text: "Plus tard", style: "cancel" }, { text: "Ouvrir les réglages", onPress: () => clavier!.ouvrirReglages() }]);
+      "À faire une seule fois. Dans la liste qui s'ouvre, activez « Photo Annonce », puis revenez ici : la suite est automatique.\n\nAndroid affiche le même avertissement pour tous les claviers. Celui-ci ne lit pas ce que vous tapez et n'envoie rien.",
+      [{ text: "Plus tard", style: "cancel" }, { text: "Ouvrir les réglages", onPress: () => { enAttente = d; clavier!.ouvrirReglages(); } }]);
   }
   await enregistrerPhotos(d.photos);
   if (!clavier.estChoisi()) {
@@ -65,6 +70,7 @@ async function remplirAilleurs(d: Extract<Demande, { type: "remplir" }>) {
     if (!await clavierChoisi()) throw new Error("Choisissez « Photo Annonce » dans la liste des claviers, puis réessayez.");
   }
   await Linking.openURL(d.url);
+  ailleurs = true;
 }
 
 function Contenu() {
@@ -73,7 +79,20 @@ function Contenu() {
   const [peutReculer, setPeutReculer] = useState(false);
   const [depot, setDepot] = useState<unknown>(); // annonce en cours de dépôt sur leboncoin
   const [ouvert, setOuvert] = useState(false);
-  const aInjecter = useMemo(() => (depot ? injection(script, depot) : undefined), [depot]);
+  const aInjecter = useMemo(() => (depot ? injection(script, depot) + (essai ? RELEVE : "") : undefined), [depot]);
+
+  const prevenirRetour = () => page.current?.injectJavaScript('dispatchEvent(new Event("retour-appli")); true;');
+  const fermerLeboncoin = () => { setOuvert(false); prevenirRetour(); };
+
+  useEffect(() => {
+    const ecoute = AppState.addEventListener("change", etat => {
+      if (etat !== "active") return;
+      if (enAttente && clavier?.estActive()) {
+        remplirAilleurs(enAttente).catch(e => Alert.alert("Action impossible", e instanceof Error ? e.message : "Réessayez."));
+      } else if (ailleurs) { ailleurs = false; prevenirRetour(); }
+    });
+    return () => ecoute.remove();
+  }, []);
 
   useEffect(() => {
     const retour = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -146,11 +165,11 @@ function Contenu() {
           </View>
         )}
       />
-      <Modal visible={ouvert} animationType="slide" onRequestClose={() => setOuvert(false)}>
+      <Modal visible={ouvert} animationType="slide" onRequestClose={fermerLeboncoin}>
         <SafeAreaProvider>
           <SafeAreaView style={s.haut} edges={["top"]}>
             <View style={s.barre}>
-              <Pressable accessibilityRole="button" style={s.fermer} onPress={() => setOuvert(false)}><Text style={s.boutonTexte}>Retour à l'appli</Text></Pressable>
+              <Pressable accessibilityRole="button" style={s.fermer} onPress={fermerLeboncoin}><Text style={s.boutonTexte}>Retour à l'appli</Text></Pressable>
               <Text style={s.site}>leboncoin.fr</Text>
             </View>
             {ouvert && (
@@ -160,7 +179,7 @@ function Contenu() {
                 originWhitelist={["https://*", "about:*"]}
                 setSupportMultipleWindows={false}
                 injectedJavaScript={aInjecter}
-                onMessage={m => { if (m.nativeEvent.data === "fini") { noter("leboncoin : formulaire rempli ou fermé"); setDepot(undefined); } }}
+                onMessage={m => { if (m.nativeEvent.data.startsWith("champ ")) noter(`leboncoin ${m.nativeEvent.data}`); if (m.nativeEvent.data === "fini") { noter("leboncoin : formulaire rempli ou fermé"); setDepot(undefined); } }}
               />
             )}
           </SafeAreaView>

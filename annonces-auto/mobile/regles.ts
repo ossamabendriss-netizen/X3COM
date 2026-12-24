@@ -36,3 +36,21 @@ const GM = {
 ${script}
 })(); true;`;
 }
+
+/** Version de test : relève le nom des champs du formulaire leboncoin, jamais leur contenu. */
+export const RELEVE = `
+(function () {
+if (!/(^|\\.)leboncoin\\.fr$/.test(location.hostname) || window.__releve) return;
+window.__releve = true;
+const vus = new Set();
+setInterval(() => {
+  if (!/deposer-une-annonce/.test(location.pathname)) return;
+  for (const e of document.querySelectorAll("input, textarea, select, [role=combobox], [role=radio], [role=listbox]")) {
+    const nom = [e.tagName, e.type, e.getAttribute("role"), e.name, e.placeholder, e.getAttribute("aria-label"), e.labels && e.labels[0] && e.labels[0].textContent]
+      .filter(Boolean).join(" / ").slice(0, 140);
+    if (vus.has(nom) || vus.size > 60 || e.type === "password") continue;
+    vus.add(nom);
+    window.ReactNativeWebView.postMessage("champ " + nom);
+  }
+}, 1500);
+})(); true;`;
