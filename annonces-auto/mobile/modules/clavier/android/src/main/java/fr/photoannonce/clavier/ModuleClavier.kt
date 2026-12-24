@@ -45,9 +45,14 @@ class ModuleClavier : Module() {
     }
     Function("journal") { contexte.getSharedPreferences(TEXTES, Context.MODE_PRIVATE).getString(JOURNAL, "") }
     Function("partagePossible") {
-      APPLIS_DE_VENTE.flatMap { appli ->
-        contexte.packageManager.queryIntentActivities(Intent(Intent.ACTION_SEND_MULTIPLE).setType("image/*").setPackage(appli), 0)
-          .map { "$appli ${it.activityInfo.name.substringAfterLast('.')}" }
+      (APPLIS_DE_VENTE + "com.facebook.lite").map { appli ->
+        val gestion = contexte.packageManager
+        if (gestion.getLaunchIntentForPackage(appli) == null) return@map "$appli absente"
+        val partages = listOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE).flatMap { action ->
+          gestion.queryIntentActivities(Intent(action).setType("image/jpeg").setPackage(appli), 0)
+            .map { "${action.substringAfterLast('.')} ${it.activityInfo.name.substringAfterLast('.')}" }
+        }
+        "$appli installée, partage : ${partages.joinToString(" ; ").ifEmpty { "refusé" }}"
       }
     }
     Function("estActive") { claviers.enabledInputMethodList.any { it.packageName == contexte.packageName } }

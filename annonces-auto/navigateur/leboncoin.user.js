@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Photo → Annonce : remplissage leboncoin
 // @namespace    __BASE_URL__
-// @version      1.1.0
+// @version      1.2.0
 // @description  Remplit le formulaire de dépôt leboncoin avec l'annonce préparée. Vous relisez et validez.
 // @match        https://*.leboncoin.fr/*
 // @noframes
@@ -17,7 +17,7 @@
 /*
  * Ce script agit dans le navigateur du vendeur, sur son propre compte. Il ne lit ni ne
  * transmet aucun mot de passe, et ne contourne aucune vérification : si leboncoin en demande une,
- * c'est au vendeur d'y répondre. Il choisit l'état et le lieu dans les listes, mais n'appuie
+ * c'est au vendeur d'y répondre. Il choisit « Offre », l'état et le lieu dans les listes, mais n'appuie
  * jamais sur « Continuer » ni sur « Déposer ».
  */
 (async () => {
@@ -67,6 +67,7 @@
   let essaisLieu = 0;
   const faits = new Set();
   let arrete = false;
+  const noter = nom => { faits.add(nom); GM.noter?.(nom); };
   const vue = panneau([], async () => { arrete = true; await GM.deleteValue("depot"); });
 
   while (!arrete) {
@@ -77,16 +78,18 @@
         const e = trouver(c.motif);
         if (!e) continue;
         if (!e.value) ecrire(e, c.valeur); // ce que le vendeur a saisi n'est jamais écrasé
-        faits.add(c.nom);
+        noter(c.nom);
       }
-      if (!faits.has("photos") && deposerPhotos()) faits.add("photos");
-      if (!faits.has("état") && choisirEtat()) faits.add("état");
-      if (!faits.has("lieu") && choisirLieu()) faits.add("lieu");
+      if (!faits.has("photos") && deposerPhotos()) noter("photos");
+      choisirOffre();
+      if (!faits.has("état") && choisirEtat()) noter("état");
+      if (!faits.has("lieu") && choisirLieu()) noter("lieu");
       const tous = ["photos", ...CHAMPS.map(c => c.nom), "état", "lieu"];
       const reste = tous.filter(n => !faits.has(n));
       vue.ecrire([
-        faits.size ? `Rempli : ${[...faits].join(", ")}.` : "Annonce prête. Avancez dans le formulaire.",
-        reste.length ? `À venir : ${reste.join(", ")}.` : "Tout est rempli.",
+        reste.length ? `${faits.size} sur ${tous.length} remplis. Avancez, le reste se remplit seul.` : "Tout est rempli. Relisez et validez.",
+        faits.size ? `Rempli : ${[...faits].join(", ")}.` : "Rien de rempli pour l'instant.",
+        ...(reste.length ? [`À venir : ${reste.join(", ")}.`] : []),
         `État : ${depot.etat}. Lieu : ${lieu}.`,
         "À vous : catégorie, puis relire et valider."
       ]);
@@ -124,6 +127,19 @@
   }
   function options() { return [...document.querySelectorAll("[role=option], [role=listbox] li")].filter(visible); }
 
+  /** Texte d'un bouton radio, même quand le site ne lui a pas donné d'étiquette. */
+  function texteRadio(r) {
+    return r.labels?.[0]?.textContent || r.getAttribute("aria-label") || r.textContent
+      || document.getElementById(r.getAttribute("aria-labelledby") ?? "")?.textContent || r.parentElement?.textContent || "";
+  }
+
+  /** Offre ou demande : l'outil sert à vendre. Un choix déjà fait par le vendeur est gardé. */
+  function choisirOffre() {
+    const radios = [...document.querySelectorAll("[role=radio]")].filter(visible);
+    const offre = radios.find(r => /^offre/.test(simplifier(texteRadio(r)))), demande = radios.find(r => /^demande/.test(simplifier(texteRadio(r))));
+    if (offre && demande && ![offre, demande].some(r => r.getAttribute("aria-checked") === "true")) offre.click();
+  }
+
   /** Choisit l'état de l'annonce ; un choix déjà fait par le vendeur est gardé. */
   function choisirEtat() {
     const voulus = ETATS[depot.etat] ?? [];
@@ -137,9 +153,8 @@
       }
       return true;
     }
-    const texte = r => r.labels?.[0]?.textContent || r.getAttribute("aria-label") || r.textContent;
-    const radios = [...document.querySelectorAll("input[type=radio], [role=radio]")].filter(r => TOUS_ETATS.includes(simplifier(texte(r))));
-    const radio = radios.find(r => estVoulu(texte(r)));
+    const radios = [...document.querySelectorAll("input[type=radio], [role=radio]")].filter(r => TOUS_ETATS.includes(simplifier(texteRadio(r))));
+    const radio = radios.find(r => estVoulu(texteRadio(r)));
     if (radio) {
       if (!radios.some(r => r.checked || r.getAttribute("aria-checked") === "true")) radio.click();
       return true;
@@ -206,20 +221,31 @@
     hote.id = "photo-annonce";
     hote.style.cssText = "position:fixed;left:8px;right:8px;top:8px;z-index:2147483647;max-width:520px;margin:auto;pointer-events:none";
     const boite = document.createElement("div");
-    boite.style.cssText = "background:#14532d;color:#fff;font:15px/1.4 system-ui,sans-serif;padding:12px 14px;border-radius:12px;box-shadow:0 4px 16px #0005";
+    boite.style.cssText = "background:#14532d;color:#fff;font:15px/1.4 system-ui,sans-serif;padding:4px 14px;border-radius:12px;box-shadow:0 4px 16px #0005";
+    // Une seule ligne, pour ne pas gêner le formulaire ; le détail et l'arrêt sont repliés
+    const titre = document.createElement("button");
     const texte = document.createElement("div");
     const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = "Fermer";
-    b.style.cssText = "margin-top:8px;padding:8px 14px;min-height:40px;border:1px solid #fff;border-radius:8px;background:none;color:#fff;font:inherit;pointer-events:auto";
+    titre.type = b.type = "button";
+    titre.style.cssText = "display:block;width:100%;min-height:40px;padding:0;border:0;background:none;color:#fff;font:inherit;font-weight:600;text-align:left;pointer-events:auto";
+    b.textContent = "Arrêter le remplissage";
+    b.style.cssText = "margin:8px 0 4px;padding:8px 14px;min-height:44px;border:1px solid #fff;border-radius:8px;background:none;color:#fff;font:inherit;pointer-events:auto";
+    const deplier = oui => { texte.hidden = b.hidden = !oui; titre.setAttribute("aria-expanded", String(oui)); };
+    titre.addEventListener("click", () => { deplier(texte.hidden); decaler(); });
     b.addEventListener("click", () => { hote.remove(); decaler(); arreter(); });
-    boite.append(texte, b);
+    boite.append(titre, texte, b);
     hote.attachShadow({ mode: "open" }).append(boite);
     document.body.append(hote);
     // La page est décalée vers le bas : le panneau ne cache ni champ ni bouton du site
     const marge = document.body.style.paddingTop;
     const decaler = () => { document.body.style.paddingTop = hote.offsetHeight ? `${hote.offsetHeight + 16}px` : marge; };
-    const ecrireLignes = l => { const t = l.join("\n"); if (texte.textContent !== t) { texte.textContent = t; decaler(); } };
+    const ecrireLignes = ([premiere = "Photo Annonce", ...suite]) => {
+      const t = suite.join("\n");
+      if (titre.textContent === premiere && texte.textContent === t) return;
+      titre.textContent = premiere; texte.textContent = t;
+      decaler();
+    };
+    deplier(false);
     texte.style.whiteSpace = "pre-line";
     ecrireLignes(lignes);
     return { ecrire: ecrireLignes, visible: v => { hote.style.display = v ? "" : "none"; decaler(); } };

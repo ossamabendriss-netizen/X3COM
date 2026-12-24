@@ -22,7 +22,7 @@ if (essai) clavier?.suivre(true);
 const envoyerJournal = () => Share.share({ message: [
   `Photo Annonce, essai ${Constants.expoConfig!.version}`, `${Platform.OS} ${Platform.Version}`,
   clavier ? `clavier : activé ${clavier.estActive()}, choisi ${clavier.estChoisi()}` : "clavier absent",
-  `partage direct de photos : ${clavier?.partagePossible().join(", ") || "aucun"}`,
+  `applis de vente : ${clavier?.partagePossible().join(", ")}`,
   "--- appli", ...journal.slice(-80), "--- clavier", clavier?.journal() || "aucun champ touché"
 ].join("\n") });
 
@@ -181,7 +181,7 @@ function Contenu() {
                 originWhitelist={["https://*", "about:*"]}
                 setSupportMultipleWindows={false}
                 injectedJavaScript={aInjecter}
-                onMessage={m => { if (m.nativeEvent.data.startsWith("champ ")) noter(`leboncoin ${m.nativeEvent.data}`); if (m.nativeEvent.data === "fini") { noter("leboncoin : formulaire rempli ou fermé"); setDepot(undefined); } }}
+                onMessage={m => { if (/^(champ|rempli) /.test(m.nativeEvent.data)) noter(`leboncoin ${m.nativeEvent.data}`); if (m.nativeEvent.data === "fini") { noter("leboncoin : remplissage arrêté par le vendeur"); setDepot(undefined); } }}
               />
             )}
           </SafeAreaView>

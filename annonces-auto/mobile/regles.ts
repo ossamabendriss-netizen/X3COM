@@ -33,6 +33,7 @@ const GM = {
   getValue: async c => (c === "depot" ? depotAppli : undefined),
   setValue: async () => {},
   deleteValue: async c => { if (c === "depot") window.ReactNativeWebView.postMessage("fini"); },
+  noter: nom => window.ReactNativeWebView.postMessage("rempli " + nom),
   xmlHttpRequest: () => {}
 };
 ${script}
@@ -45,10 +46,14 @@ export const RELEVE = `
 if (!/(^|\\.)leboncoin\\.fr$/.test(location.hostname) || window.__releve) return;
 window.__releve = true;
 const vus = new Set();
+let etape = "";
 setInterval(() => {
   if (!/deposer-une-annonce/.test(location.pathname)) return;
+  const titre = [...document.querySelectorAll("h1, h2, legend")].filter(e => e.getClientRects().length).map(e => e.textContent.trim()).join(" | ").slice(0, 140);
+  if (titre !== etape) { etape = titre; window.ReactNativeWebView.postMessage("champ étape : " + titre); }
   for (const e of document.querySelectorAll("input, textarea, select, [role=combobox], [role=radio], [role=listbox]")) {
-    const nom = [e.tagName, e.type, e.getAttribute("role"), e.name, e.placeholder, e.getAttribute("aria-label"), e.labels && e.labels[0] && e.labels[0].textContent]
+    const nom = [e.tagName, e.type, e.getAttribute("role"), e.name, e.placeholder, e.getAttribute("aria-label"), e.labels && e.labels[0] && e.labels[0].textContent,
+      e.type === "radio" && !(e.labels && e.labels.length) && e.parentElement && "près de : " + e.parentElement.textContent.trim().slice(0, 60)]
       .filter(Boolean).join(" / ").slice(0, 140);
     if (vus.has(nom) || vus.size > 60 || e.type === "password") continue;
     vus.add(nom);
