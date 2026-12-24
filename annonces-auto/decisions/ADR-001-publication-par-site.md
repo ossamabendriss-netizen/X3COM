@@ -97,7 +97,7 @@ Contraintes : ne pas faire suspendre le compte d'un vendeur, ne jamais détenir 
 
 ## Actions
 
-1. [ ] Terminer la compilation Android et les tests du clavier.
+1. [x] Compiler l'application Android et tester le choix du texte par champ (24 décembre 2026).
 2. [ ] Essayer le clavier sur un vrai téléphone, dans Vinted puis Facebook. **S'il remplit mal les champs, garder ses touches et retirer l'écriture automatique.**
 3. [ ] Publier une vraie annonce eBay et une vraie annonce leboncoin.
 4. [ ] Demander l'accès Vinted Pro Integrations, avec un compte Pro.
