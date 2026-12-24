@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, BackHandler, Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
+import clavier, { type Textes } from "./modules/clavier";
 import { destination, injection, lireJeton } from "./regles";
 import { script } from "./script-leboncoin.json";
 
@@ -14,7 +15,8 @@ const { serveur, remplissageLeboncoin } = Constants.expoConfig!.extra as { serve
 const VERT = "#14532d";
 const DEPOT = "https://www.leboncoin.fr/deposer-une-annonce";
 
-type Demande = { type: "copier"; texte: string } | { type: "photos"; photos: string[] } | { type: "leboncoin"; url: string };
+type Demande = { type: "copier"; texte: string } | { type: "photos"; photos: string[] } | { type: "leboncoin"; url: string }
+  | { type: "remplir"; nom: string; url: string; photos: string[]; textes: Textes };
 
 async function enregistrerPhotos(photos: string[]) {
   // À partir d'Android 13, ajouter une photo à la galerie ne demande aucune permission
@@ -27,6 +29,29 @@ async function enregistrerPhotos(photos: string[]) {
     fichier.write(donnees, { encoding: "base64" });
     try { await Asset.create(fichier.uri); } finally { fichier.delete(); }
   }
+}
+
+/** Attend que le vendeur ait choisi notre clavier dans la liste d'Android. */
+async function clavierChoisi() {
+  for (let i = 0; i < 60 && !clavier!.estChoisi(); i++) await new Promise(r => setTimeout(r, 500));
+  return clavier!.estChoisi();
+}
+
+async function remplirAilleurs(d: Extract<Demande, { type: "remplir" }>) {
+  if (!d.url.startsWith("https://")) return;
+  if (!clavier) return void await Linking.openURL(d.url);
+  clavier.definir(d.textes);
+  if (!clavier.estActive()) {
+    return Alert.alert("Activez le clavier Photo Annonce",
+      "À faire une seule fois. Dans la liste qui s'ouvre, activez « Photo Annonce », puis revenez ici et appuyez de nouveau sur « Envoyer ».\n\nAndroid affiche le même avertissement pour tous les claviers. Celui-ci ne lit pas ce que vous tapez et n'envoie rien.",
+      [{ text: "Plus tard", style: "cancel" }, { text: "Ouvrir les réglages", onPress: () => clavier!.ouvrirReglages() }]);
+  }
+  await enregistrerPhotos(d.photos);
+  if (!clavier.estChoisi()) {
+    clavier.choisir();
+    if (!await clavierChoisi()) throw new Error("Choisissez « Photo Annonce » dans la liste des claviers, puis réessayez.");
+  }
+  await Linking.openURL(d.url);
 }
 
 function Contenu() {
@@ -66,6 +91,7 @@ function Contenu() {
         await enregistrerPhotos(d.photos);
         Alert.alert("Photos enregistrées", "Vous les trouverez dans la galerie du téléphone.");
       }
+      if (d.type === "remplir") await remplirAilleurs(d);
       if (d.type === "leboncoin") await ouvrirLeboncoin(d.url);
     } catch (e) {
       Alert.alert("Action impossible", e instanceof Error ? e.message : "Réessayez.");

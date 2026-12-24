@@ -1,0 +1,19 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'fr.photoannonce'
+version = '1.0.0'
+
+android {
+  namespace "fr.photoannonce.clavier"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  testImplementation "junit:junit:4.13.2"
+}

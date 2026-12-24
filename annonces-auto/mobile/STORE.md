@@ -1,6 +1,6 @@
 # Mettre l'application sur Google Play et l'App Store
 
-L'application affiche le service hébergé (`annonces-auto/`) et ajoute ce qu'un navigateur ne fait pas : enregistrer les photos dans la galerie, copier les textes, et remplir leboncoin sans extension à installer.
+L'application affiche le service hébergé (`annonces-auto/`) et ajoute ce qu'un navigateur ne fait pas : enregistrer les photos dans la galerie, copier les textes, remplir leboncoin sans extension à installer et, sur Android, écrire l'annonce dans Vinted et Facebook avec son propre clavier.
 
 ## 1. Ce qu'il faut avoir
 
@@ -43,6 +43,8 @@ Après une modification de `navigateur/leboncoin.user.js` : `npm run script`, pu
 | Données collectées | Photos, contenu des annonces, code postal. Pas de publicité ni de suivi |
 | Partage avec une IA | Oui, Anthropic, après un accord demandé dans l'appli |
 | Compte de démonstration | Inutile : bouton « Commencer ». Donnez un compte eBay d'essai si l'examinateur le demande |
+
+**Clavier (Android)** : précisez dans la fiche et dans la section confidentialité qu'il écrit les textes de l'annonce, ne lit pas ce qui est tapé et n'envoie rien.
 
 **Google Play** : un compte personnel créé après le 13 novembre 2023 doit d'abord faire un test fermé avec au moins **12 testeurs pendant 14 jours d'affilée**.
 

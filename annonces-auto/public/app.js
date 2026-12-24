@@ -5,6 +5,8 @@ let photos = []; // { blob, url }
 
 // Dans l'appli des stores, certaines actions passent par le téléphone (voir mobile/App.tsx)
 const dansAppli = Boolean(window.ReactNativeWebView);
+// Clavier de l'appli Android, qui écrit l'annonce dans les autres applications
+const avecClavier = dansAppli && /Android/.test(navigator.userAgent);
 const demanderAppli = (type, contenu) => window.ReactNativeWebView.postMessage(JSON.stringify({ type, ...contenu }));
 
 /** Crée un élément ; les textes passent par textContent, jamais par du HTML. */
@@ -367,9 +369,17 @@ function depotAssiste(a, p, publication) {
   const aLaMain = [partage, copier("le titre", a.titre), copier("la description", a.description), copier("le prix", String(a.prix).replace(".", ",")),
     copier("toute l'annonce", entiere),
     publication.url && el("a", { className: "bouton principal", href: publication.url, target: "_blank", rel: "noopener" }, `Ouvrir ${p.nom}`)];
+  const texteDuPrix = String(a.prix).replace(".", ",");
+  const envoyer = bouton(`Envoyer sur ${p.nom}`, () => {
+    if (!partage.donnees) return dire("Les photos se préparent, réessayez dans un instant.");
+    demanderAppli("remplir", { nom: p.nom, url: publication.url, photos: partage.donnees, textes: { titre: a.titre, description: a.description, prix: texteDuPrix } });
+  }, true);
   const enLigne = bouton("C'est en ligne", async e => {
     if (await patienter("Enregistrement…", () => api(`annonces/${a.ref}/${p.id}/confirmer`, {}))) { e.target.textContent = "Noté : en ligne"; e.target.disabled = true; }
   });
+  if (!p.remplissage && avecClavier && publication.url) return el("div", { className: "carte" }, el("strong", {}, `${p.nom} : prête à déposer`),
+    el("p", { className: "doux" }, `Les photos vont dans votre galerie et ${p.nom} s'ouvre. Touchez un champ : le texte s'écrit. S'il reste vide, appuyez sur « Titre », « Description » ou « Prix » en bas de l'écran. Vous choisissez les photos et la catégorie, puis vous validez.`),
+    envoyer, el("details", {}, el("summary", {}, "Remplir par copier-coller"), aLaMain), enLigne);
   if (!p.remplissage) return el("div", { className: "carte" }, el("strong", {}, `${p.nom} : prête à coller`),
     el("p", { className: "doux" }, "Enregistrez les photos, ouvrez le site, puis revenez ici copier chaque texte. Vous validez vous-même, depuis votre compte."), aLaMain, enLigne);
   return el("div", { className: "carte" }, el("strong", {}, `${p.nom} : prête, il reste à valider`),

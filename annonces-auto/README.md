@@ -8,9 +8,22 @@ Utilisable dans le navigateur, ou comme application Android et iPhone : voir [mo
 |---|---|---|
 | **eBay** | Met l'annonce en ligne par l'API officielle, et la retire quand l'objet est vendu | Connecte son compte une fois, répond aux questions obligatoires |
 | **leboncoin** | Ouvre le site et remplit photos, titre, description et prix | Se connecte sur leboncoin, choisit catégorie, état et lieu, **valide lui-même** |
-| **Vinted, Facebook Marketplace, Vestiaire Collective, Beebs, ParuVendu, Etsy, autre site** | Prépare photos, titre, description et prix, et ouvre le site | Colle chaque texte et valide |
+| **Vinted, Facebook Marketplace, Vestiaire Collective, Beebs, ParuVendu, Etsy, autre site** | Prépare photos, titre, description et prix, et ouvre le site | Sur Android : touche un champ, le texte s'écrit. Ailleurs : colle chaque texte. Puis valide |
 
-Vinted interdit tout logiciel externe sur son site et Facebook les accès automatisés : un script y ferait risquer la suspension du compte du vendeur, l'outil n'en utilise donc pas. Vinted propose une API aux professionnels qu'il sélectionne. Rakuten France a fermé sa place de marché.
+Vinted interdit tout logiciel externe sur son site et Facebook les accès automatisés : un script y ferait risquer la suspension du compte du vendeur, l'outil n'en utilise donc pas.
+
+### Vinted et Facebook sans copier-coller (Android)
+
+L'application Android contient un clavier, « Photo Annonce ». Après « Envoyer sur Vinted », les photos sont dans la galerie et Vinted s'ouvre. Le vendeur touche un champ vide : le titre, la description ou le prix s'y écrit, une seule fois par annonce et pendant 15 minutes. S'il se trompe de champ ou ne le reconnaît pas, le vendeur a les touches « Titre », « Description », « Prix » et « Effacer le champ ». Il choisit lui-même les photos et la catégorie, puis valide.
+
+Le remplissage au toucher ne marche que dans les applications Vinted et Facebook (`Choix.kt`) ; ailleurs, on appuie sur une touche. Ce clavier ne pilote pas l'application du site et n'appuie sur rien, mais les conditions de Vinted sont rédigées largement (« external software tools ») : le risque est faible, pas nul. iPhone : copier-coller pour l'instant.
+
+Publication entièrement automatique, par les voies officielles :
+
+- **Vinted Pro Integrations** : API réservée aux professionnels que Vinted sélectionne. À demander à Vinted avec un compte Pro.
+- **Programme partenaire Facebook Marketplace** : réservé aux sites de petites annonces entre particuliers de l'Espace économique européen, avec leurs propres pages d'annonces. Gratuit au début, puis payé au clic.
+
+Rakuten France a fermé sa place de marché.
 
 leboncoin n'a pas d'API publique de dépôt, et ses conditions interdisent d'utiliser le site pour le compte d'autrui. Le script travaille donc dans le navigateur du vendeur, sur son propre compte. Il ne voit pas le mot de passe, ne clique sur aucun bouton et ne contourne aucune vérification. Les professionnels qui veulent un dépôt entièrement automatique peuvent demander à leboncoin l'import de catalogue (« Offre Agilité »).
 
