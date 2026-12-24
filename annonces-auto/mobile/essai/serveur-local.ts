@@ -1,0 +1,158 @@
+// Version de test : fait le travail du serveur dans le téléphone, avec le même code pour l'IA et le prix.
+// Les annonces et la clé restent dans l'appli ; seuls les appels à l'IA sortent du téléphone.
+import Anthropic from "@anthropic-ai/sdk";
+import { IAClaude, type Photo } from "../../src/ia.js";
+import { type Annonce, ChampsAnnonce, DESCRIPTION_MAX, ErreurUtilisateur, ETATS, exigerComplete, PHOTOS_MAX, TITRE_MAX } from "../../src/modele.js";
+import { ASSISTEES } from "../../src/plateformes/assistees.js";
+import { calculerPrix } from "../../src/prix.js";
+
+type Locale = Annonce & { images: string[] };
+interface Memoire { annonces: Locale[]; codePostal: string; cle: string }
+
+const memoire: Memoire = { annonces: [], codePostal: "", cle: "" };
+try { Object.assign(memoire, JSON.parse(localStorage.getItem("essai") ?? "{}")); } catch { /* première ouverture */ }
+const garder = () => {
+  // Les photos sont lourdes : au besoin, les plus anciennes annonces sont oubliées au prochain lancement
+  for (let n = memoire.annonces.length; n >= 0; n--) {
+    try { return localStorage.setItem("essai", JSON.stringify({ ...memoire, annonces: memoire.annonces.slice(0, n) })); } catch { /* trop lourd */ }
+  }
+};
+
+const vue = ({ images: _, ...a }: Locale) => a;
+const photosDe = (a: Locale): Photo[] => a.images.map(b64 => ({ type: "image/jpeg", octets: { toString: () => b64 } as unknown as Buffer }));
+const PLATEFORMES = [
+  { id: "ebay", nom: "eBay", mode: "automatique", indisponible: { raison: "Pas dans la version de test : la connexion eBay a besoin du service hébergé" } },
+  ...ASSISTEES.map(({ id, nom, mode, remplissage, conseil }) => ({ id, nom, mode, remplissage, conseil }))
+];
+
+/** Demande la clé de l'IA, une seule fois. Elle n'est envoyée qu'à Anthropic. */
+function demanderCle(): Promise<string> {
+  return new Promise((ok, ko) => {
+    const fond = document.createElement("div");
+    fond.style.cssText = "position:fixed;inset:0;z-index:99;background:#f7f6f2;padding:24px 16px;overflow:auto";
+    fond.innerHTML = `<form><h2>Clé de l'IA</h2>
+      <p>La version de test appelle la vraie IA avec votre clé Anthropic, à créer sur platform.claude.com. Chaque annonce est facturée sur votre compte : fixez-y un plafond de dépense.</p>
+      <label class="champ">Clé API<input name="cle" type="password" autocomplete="off" autocapitalize="off" placeholder="sk-ant-…"></label>
+      <p class="doux">Elle reste dans cette appli et n'est envoyée qu'à Anthropic. Ne la partagez avec personne.</p>
+      <button class="bouton principal">Enregistrer</button><button type="button" class="bouton">Annuler</button></form>`;
+    const champ = fond.querySelector("input")!;
+    fond.querySelector("form")!.addEventListener("submit", e => {
+      e.preventDefault();
+      const cle = champ.value.trim();
+      if (!cle.startsWith("sk-ant-")) return champ.setCustomValidity("La clé commence par sk-ant-"), void champ.reportValidity();
+      fond.remove(); ok(cle);
+    });
+    champ.addEventListener("input", () => champ.setCustomValidity(""));
+    fond.querySelector("button[type=button]")!.addEventListener("click", () => { fond.remove(); ko(new ErreurUtilisateur("Sans clé, choisissez « Non, je remplis moi-même ».")); });
+    document.body.append(fond);
+    champ.focus();
+  });
+}
+
+async function avecIA<T>(action: (ia: IAClaude) => Promise<T>): Promise<T> {
+  if (!memoire.cle) throw new ErreurUtilisateur("Clé de l'IA absente.");
+  let refusee = false;
+  const client = new Anthropic({
+    apiKey: memoire.cle, dangerouslyAllowBrowser: true,
+    fetch: async (u, o) => { const r = await vraiFetch(u, o); refusee ||= r.status === 401; return r; }
+  });
+  try { return await action(new IAClaude(client)); } finally {
+    if (refusee) { memoire.cle = ""; garder(); } // redemandée à la prochaine annonce
+  }
+}
+
+async function repondre(methode: string, chemin: string, corps: any): Promise<unknown> {
+  if (chemin === "accueil") {
+    return { plateformes: PLATEFORMES, annonces: memoire.annonces.map(vue), codePostal: memoire.codePostal, etats: ETATS, photosMax: PHOTOS_MAX, accordIA: Boolean(memoire.cle) };
+  }
+  if (chemin === "accord-ia") { memoire.cle = await demanderCle(); garder(); return { ok: true }; }
+  if (chemin === "compte") { Object.assign(memoire, { annonces: [], codePostal: "", cle: "" }); garder(); return { ok: true }; }
+  if (chemin === "annonces") {
+    const a: Locale = {
+      ref: "t" + Date.now(), creeeLe: new Date().toISOString(), images: corps.photos,
+      photos: corps.photos.map((_: string, i: number) => `${i + 1}.jpg`), avertissements: [], reponses: {}, publications: {}
+    };
+    memoire.annonces.unshift(a); garder();
+    return vue(a);
+  }
+  const [, ref, action, verbe] = chemin.split("/");
+  const a = memoire.annonces.find(x => x.ref === ref);
+  if (!a) throw new ErreurUtilisateur("Annonce introuvable.", 404);
+  if (!action && methode === "PATCH") {
+    const r = ChampsAnnonce.partial().safeParse(corps);
+    if (!r.success) throw new ErreurUtilisateur("À corriger : " + r.error.issues.map(i => `${i.path.join(".")} (${i.message})`).join(", "));
+    Object.assign(a, r.data);
+    if (r.data.codePostal) memoire.codePostal = r.data.codePostal;
+    garder();
+    return vue(a);
+  }
+  if (action === "rediger") {
+    const b = await avecIA(ia => ia.rediger(photosDe(a), corps.note));
+    Object.assign(a, { titre: b.titre.slice(0, TITRE_MAX).trim(), description: b.description.slice(0, DESCRIPTION_MAX).trim(), etat: b.etat, avertissements: b.avertissements });
+    garder();
+    return { ...vue(a), prixSuggere: b.prixSuggere };
+  }
+  if (action === "prix") {
+    const { titre, description, etat } = a;
+    if (!titre || !description || !etat) throw new ErreurUtilisateur("Remplissez d'abord le titre, la description et l'état.");
+    return calculerPrix(await avecIA(ia => ia.comparables({ titre, description, etat })));
+  }
+  if (action === "vendu") {
+    const aRetirer = ASSISTEES.filter(p => a.publications[p.id]?.statut === "en_ligne").map(p => p.nom);
+    a.vendue = true; garder();
+    return { retirees: [], aRetirer };
+  }
+  const p = ASSISTEES.find(x => x.id === action);
+  if (!p) throw new ErreurUtilisateur("Site inconnu.", 404);
+  const complete = exigerComplete(a);
+  if (verbe === "preparer") return [];
+  if (verbe === "publier") { a.publications[p.id] = await p.publier("", complete, {}); garder(); return a.publications[p.id]; }
+  if (verbe === "confirmer") { a.publications[p.id] = { statut: "en_ligne", date: new Date().toISOString() }; garder(); return vue(a); }
+  if (verbe === "lien") return {
+    url: a.publications[p.id]?.url,
+    depot: {
+      titre: complete.titre, description: complete.description, prix: complete.prix, etat: ETATS[complete.etat], codePostal: complete.codePostal,
+      photos: a.images.map((donnees, i) => ({ nom: a.photos[i], type: "image/jpeg", donnees }))
+    }
+  };
+  throw new ErreurUtilisateur("Demande inconnue.", 404);
+}
+
+const image = (adresse: string) => {
+  const [, ref, nom] = /^\/api\/annonces\/([^/]+)\/photos\/(.+)$/.exec(adresse) ?? [];
+  const a = memoire.annonces.find(x => x.ref === ref);
+  return a && nom ? "data:image/jpeg;base64," + a.images[a.photos.indexOf(nom)] : undefined;
+};
+const vraiFetch = window.fetch.bind(window);
+window.fetch = async (entree, options = {}) => {
+  const adresse = String(entree);
+  if (!adresse.startsWith("/api/")) return vraiFetch(entree, options);
+  const donnees = image(adresse);
+  if (donnees) return vraiFetch(donnees);
+  const rendre = (json: unknown, status = 200) => new Response(JSON.stringify(json), { status, headers: { "Content-Type": "application/json" } });
+  try {
+    return rendre(await repondre(options.method ?? "GET", adresse.slice(5), JSON.parse(String(options.body ?? "{}"))));
+  } catch (e) {
+    if (e instanceof ErreurUtilisateur) return rendre({ erreur: e.message }, e.statut);
+    signaler((e as Error).stack);
+    return rendre({ erreur: "Erreur dans la version de test. Envoyez le journal." }, 500);
+  }
+};
+const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!;
+Object.defineProperty(HTMLImageElement.prototype, "src", { ...src, set(v: string) { src.set!.call(this, image(v) ?? v); } });
+
+history.replaceState = () => {}; // la page n'a pas de vraie adresse
+addEventListener("click", e => {
+  if (!(e.target as Element).closest?.('a[href="/confidentialite"]')) return;
+  e.preventDefault();
+  alert("Version de test : annonces et clé restent dans cette appli. Les photos et textes ne partent que vers l'IA d'Anthropic, et vers les sites où vous publiez.");
+}, true);
+
+function signaler(texte: unknown) {
+  // Le journal est fait pour être partagé : jamais de clé dedans
+  (window as any).ReactNativeWebView?.postMessage(JSON.stringify({ type: "erreur", texte: String(texte).replace(/sk-ant-[\w-]+/g, "sk-ant-…").slice(0, 600) }));
+}
+const consoleErreur = console.error;
+console.error = (...a: unknown[]) => { consoleErreur(...a); signaler(a.map(String).join(" ")); };
+addEventListener("error", e => signaler(`${e.message} (ligne ${e.lineno})`));
+addEventListener("unhandledrejection", e => signaler(e.reason?.stack ?? e.reason));

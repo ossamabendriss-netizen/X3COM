@@ -19,6 +19,7 @@
     },
     "android": {
       "package": "fr.photoannonce.app",
+      "allowBackup": false,
       "adaptiveIcon": { "foregroundImage": "./assets/icone-android.png", "backgroundColor": "#14532d" },
       "blockedPermissions": [
         "android.permission.READ_MEDIA_IMAGES",

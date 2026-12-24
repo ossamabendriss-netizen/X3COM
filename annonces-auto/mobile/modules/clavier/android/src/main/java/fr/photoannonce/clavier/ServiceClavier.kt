@@ -57,11 +57,19 @@ class ServiceClavier : InputMethodService() {
     super.onStartInputView(champ, reprise)
     if (reprise || System.currentTimeMillis() - memoire.getLong(ENVOI, 0) > DUREE) return
     val indice = "${champ.hintText ?: ""} ${champ.label ?: ""}"
-    val cle = texteAttendu(champ.packageName, champ.inputType, champ.imeOptions, indice, memoire.getStringSet(ECRITS, emptySet()).orEmpty()) ?: return
-    val connexion = currentInputConnection ?: return
+    val cle = texteAttendu(champ.packageName, champ.inputType, champ.imeOptions, indice, memoire.getStringSet(ECRITS, emptySet()).orEmpty())
     // Sans réponse du champ, on ne sait pas s'il est vide : on n'écrit pas
-    val vide = connexion.getTextBeforeCursor(1, 0)?.isEmpty() == true && connexion.getTextAfterCursor(1, 0)?.isEmpty() == true
-    if (vide) ecrire(cle)
+    val vide = currentInputConnection?.run { getTextBeforeCursor(1, 0)?.isEmpty() == true && getTextAfterCursor(1, 0)?.isEmpty() == true }
+    noter(champ, indice, cle, vide)
+    if (cle != null && vide == true) ecrire(cle)
+  }
+
+  /** Version d'essai seulement : décrit le champ, jamais ce qu'il contient. */
+  private fun noter(champ: EditorInfo, indice: String, cle: String?, vide: Boolean?) {
+    if (!memoire.getBoolean(SUIVI, false)) return
+    val ligne = "${champ.packageName} type=0x${champ.inputType.toString(16)} options=0x${champ.imeOptions.toString(16)} indice=\"${indice.trim()}\" choix=$cle vide=$vide"
+    val lignes = memoire.getString(JOURNAL, "").orEmpty().lines().filter { it.isNotEmpty() }.takeLast(39) + ligne
+    memoire.edit().putString(JOURNAL, lignes.joinToString("\n")).apply()
   }
 
   private fun effacer() {

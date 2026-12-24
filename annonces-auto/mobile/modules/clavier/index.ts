@@ -9,6 +9,9 @@ type Clavier = {
   estActive(): boolean;
   /** Le clavier est celui utilisé en ce moment. */
   estChoisi(): boolean;
+  /** Version d'essai : note le type des champs touchés, jamais leur contenu. */
+  suivre(actif: boolean): void;
+  journal(): string;
   ouvrirReglages(): void;
   choisir(): void;
 };

@@ -1,26 +1,15 @@
 import { randomBytes } from "node:crypto";
 import type { Config } from "./config.js";
-import type { Comparable, IA } from "./ia.js";
+import type { IA } from "./ia.js";
 import { type Annonce, ChampsAnnonce, DESCRIPTION_MAX, ErreurUtilisateur, ETATS, exigerComplete, type Publication, TITRE_MAX } from "./modele.js";
 import { Ebay } from "./plateformes/ebay.js";
 import { EbayApi } from "./plateformes/ebay-api.js";
 import { ASSISTEES, LIEN_DEPOT_LEBONCOIN } from "./plateformes/assistees.js";
 import type { Connecteur, Question } from "./plateformes/types.js";
+import { calculerPrix, type PrixMarche } from "./prix.js";
 import { Stockage } from "./stockage.js";
 
 export type Modifications = Partial<ChampsAnnonce>;
-
-export interface PrixMarche { prix: number; min: number; max: number; sources: Comparable[] }
-
-/** En dessous de trois offres, on ne peut pas parler de prix du marché. */
-export function calculerPrix(trouves: Comparable[]): PrixMarche | null {
-  const sources = [...new Map(trouves.map(c => [c.url, c])).values()].sort((a, b) => a.prix - b.prix);
-  if (sources.length < 3) return null;
-  const m = sources.length / 2;
-  const mediane = (sources[Math.ceil(m) - 1]!.prix + sources[Math.floor(m)]!.prix) / 2;
-  const prix = mediane >= 10 ? Math.round(mediane) : Math.max(0.5, Math.round(mediane * 2) / 2);
-  return { prix, min: sources[0]!.prix, max: sources.at(-1)!.prix, sources };
-}
 
 /** Coeur de l'outil, commun à l'appli téléphone et aux serveurs MCP. */
 export class Service {

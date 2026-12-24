@@ -8,7 +8,8 @@ import { Client } from "@modelcontextprotocol/client";
 import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { creerApp } from "../src/app.js";
 import type { Config } from "../src/config.js";
-import { calculerPrix, Service } from "../src/service.js";
+import { calculerPrix } from "../src/prix.js";
+import { Service } from "../src/service.js";
 import { destination, injection, lireJeton } from "../mobile/regles.js";
 import { fausseConfig, fausseIA, fauxEbay, JPEG } from "./faux.js";
 
@@ -243,4 +244,10 @@ test("appli mobile : adresses, jeton et script embarqué", async () => {
   const { script } = JSON.parse(await readFile(new URL("mobile/script-leboncoin.json", racine), "utf8"));
   assert.ok((await readFile(new URL("navigateur/leboncoin.user.js", racine), "utf8")).endsWith(script), "relancer « npm run script » dans mobile/");
   new Function(injection(script, { titre: "\"'`</script>\u2028" }));
+});
+
+test("version d'essai : la page embarquée est à jour", async () => {
+  const { pageEssai } = await import("../mobile/generer-essai.js");
+  const { html } = JSON.parse(await readFile(new URL("../mobile/page-essai.json", import.meta.url), "utf8"));
+  assert.equal(html, await pageEssai(), "relancer « npm run script » dans mobile/");
 });

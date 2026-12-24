@@ -34,6 +34,18 @@ Essayez la version « essai » sur un vrai téléphone avant d'envoyer quoi que 
 
 Après une modification de `navigateur/leboncoin.user.js` : `npm run script`, puis une nouvelle version. Apple interdit de télécharger du code après la validation, le script est donc inclus dans l'application.
 
+## Version de test, sans hébergement
+
+`ESSAI=1` produit « Annonce Essai », installée à côté de la vraie application. Le travail du serveur se fait dans le téléphone (`essai/serveur-local.ts`) : vraie IA et vrai prix du marché avec la clé Anthropic saisie dans l'appli, vraies applications Vinted et Facebook, vrai site leboncoin. eBay est absent, car sa connexion demande le service hébergé.
+
+```bash
+npm run script
+ESSAI=1 npx expo prebuild --clean -p android
+cd android && ESSAI=1 ./gradlew :app:assembleRelease
+```
+
+« Envoyer le journal » partage les erreurs et le type des champs touchés, jamais leur contenu ni la clé. **Ne pas distribuer cette version à des clients** : chacun devrait fournir sa propre clé.
+
 ## 4. Ce que demandent les stores
 
 | Demande | Réponse |

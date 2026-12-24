@@ -12,6 +12,8 @@ import expo.modules.kotlin.modules.ModuleDefinition
 internal const val TEXTES = "clavier-annonce"
 internal const val ECRITS = "ecrits"
 internal const val ENVOI = "envoi"
+internal const val SUIVI = "suivi"
+internal const val JOURNAL = "journal"
 internal val CHAMPS = listOf("titre" to "Titre", "description" to "Description", "prix" to "Prix")
 
 class ModuleClavier : Module() {
@@ -38,6 +40,10 @@ class ModuleClavier : Module() {
       // Nouvelle annonce : chaque texte pourra de nouveau s'écrire seul une fois
       edition.putStringSet(ECRITS, emptySet()).putLong(ENVOI, System.currentTimeMillis()).apply()
     }
+    Function("suivre") { actif: Boolean ->
+      contexte.getSharedPreferences(TEXTES, Context.MODE_PRIVATE).edit().putBoolean(SUIVI, actif).apply()
+    }
+    Function("journal") { contexte.getSharedPreferences(TEXTES, Context.MODE_PRIVATE).getString(JOURNAL, "") }
     Function("estActive") { claviers.enabledInputMethodList.any { it.packageName == contexte.packageName } }
     Function("estChoisi") { estChoisi() }
     Function("ouvrirReglages") {

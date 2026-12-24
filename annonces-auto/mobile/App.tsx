@@ -4,18 +4,31 @@ import { File, Paths } from "expo-file-system";
 import { Asset, requestPermissionsAsync } from "expo-media-library";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, BackHandler, Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, BackHandler, Linking, Modal, Platform, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import clavier, { type Textes } from "./modules/clavier";
+import { html as pageEssai } from "./page-essai.json";
 import { destination, injection, lireJeton } from "./regles";
 import { script } from "./script-leboncoin.json";
 
-const { serveur, remplissageLeboncoin } = Constants.expoConfig!.extra as { serveur: string; remplissageLeboncoin: boolean };
+const { serveur, remplissageLeboncoin, essai } = Constants.expoConfig!.extra as { serveur: string; remplissageLeboncoin: boolean; essai?: boolean };
+/** Version d'essai : ce qui s'est passé dans l'appli, à envoyer pour corriger un problème. */
+const journal: string[] = [];
+const noter = (texte: string) => { if (essai) journal.push(`${new Date().toLocaleTimeString("fr-FR")} ${texte}`); };
+if (essai) clavier?.suivre(true);
+
+const envoyerJournal = () => Share.share({ message: [
+  `Photo Annonce, essai ${Constants.expoConfig!.version}`, `${Platform.OS} ${Platform.Version}`,
+  clavier ? `clavier : activé ${clavier.estActive()}, choisi ${clavier.estChoisi()}` : "clavier absent",
+  "--- appli", ...journal.slice(-40), "--- clavier", clavier?.journal() || "aucun champ touché"
+].join("\n") });
+
 const VERT = "#14532d";
 const DEPOT = "https://www.leboncoin.fr/deposer-une-annonce";
 
-type Demande = { type: "copier"; texte: string } | { type: "photos"; photos: string[] } | { type: "leboncoin"; url: string }
+type Demande = { type: "copier"; texte: string } | { type: "photos"; photos: string[] } | { type: "leboncoin"; url: string; depot?: unknown }
+  | { type: "erreur"; texte: string }
   | { type: "remplir"; nom: string; url: string; photos: string[]; textes: Textes };
 
 async function enregistrerPhotos(photos: string[]) {
@@ -71,7 +84,8 @@ function Contenu() {
     return () => retour.remove();
   }, [peutReculer]);
 
-  const ouvrirLeboncoin = async (url: string) => {
+  const ouvrirLeboncoin = async (url: string, depotEssai?: unknown) => {
+    if (essai && depotEssai) { setDepot(depotEssai); return setOuvert(true); }
     const jeton = lireJeton(url);
     if (!jeton) return;
     if (!remplissageLeboncoin) return void Linking.openURL(DEPOT);
@@ -83,17 +97,19 @@ function Contenu() {
 
   const recevoir = async ({ nativeEvent }: WebViewMessageEvent) => {
     // Seules nos pages peuvent demander une action au téléphone
-    if (!nativeEvent.url.startsWith(serveur + "/")) return;
+    if (!essai && !nativeEvent.url.startsWith(serveur + "/")) return;
     try {
       const d = JSON.parse(nativeEvent.data) as Demande;
+      noter(d.type === "erreur" ? `ERREUR page : ${d.texte}` : `demande ${d.type}${"nom" in d ? " " + d.nom : ""}`);
       if (d.type === "copier") await Clipboard.setStringAsync(d.texte);
       if (d.type === "photos") {
         await enregistrerPhotos(d.photos);
         Alert.alert("Photos enregistrées", "Vous les trouverez dans la galerie du téléphone.");
       }
       if (d.type === "remplir") await remplirAilleurs(d);
-      if (d.type === "leboncoin") await ouvrirLeboncoin(d.url);
+      if (d.type === "leboncoin") await ouvrirLeboncoin(d.url, d.depot);
     } catch (e) {
+      noter(`ERREUR ${String(e)}`);
       Alert.alert("Action impossible", e instanceof Error ? e.message : "Réessayez.");
     }
   };
@@ -101,9 +117,15 @@ function Contenu() {
   if (serveur.includes("A-REMPLACER")) return <Text style={s.texte}>Adresse du serveur manquante : renseignez « serveur » dans app.json.</Text>;
   return (
     <>
+      {essai && (
+        <View style={s.barre}>
+          <Text style={s.site}>Version de test</Text>
+          <Pressable accessibilityRole="button" style={s.fermer} onPress={() => void envoyerJournal()}><Text style={s.boutonTexte}>Envoyer le journal</Text></Pressable>
+        </View>
+      )}
       <WebView<{}>
         ref={page}
-        source={{ uri: serveur }}
+        source={essai ? { html: pageEssai, baseUrl: serveur + "/" } : { uri: serveur }}
         style={s.page}
         originWhitelist={["https://*", "mailto:*", "about:blank"]}
         setSupportMultipleWindows={false}
@@ -138,7 +160,7 @@ function Contenu() {
                 originWhitelist={["https://*", "about:*"]}
                 setSupportMultipleWindows={false}
                 injectedJavaScript={aInjecter}
-                onMessage={m => { if (m.nativeEvent.data === "fini") setDepot(undefined); }}
+                onMessage={m => { if (m.nativeEvent.data === "fini") { noter("leboncoin : formulaire rempli ou fermé"); setDepot(undefined); } }}
               />
             )}
           </SafeAreaView>

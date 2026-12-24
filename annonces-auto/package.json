@@ -12,7 +12,9 @@
     "mcp": "node dist/mcp.js",
     "test": "npm run build && node --import tsx --test tests/*.test.ts"
   },
-  "engines": { "node": ">=20.12" },
+  "engines": {
+    "node": ">=20.12"
+  },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
     "@modelcontextprotocol/server": "^2.6.0",
@@ -23,6 +25,7 @@
     "@modelcontextprotocol/client": "^2.6.0",
     "@types/express": "^5.0.0",
     "@types/node": "^22.0.0",
+    "esbuild": "0.28.2",
     "tsx": "^4.19.2",
     "typescript": "^5.9.3"
   }
