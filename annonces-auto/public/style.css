@@ -32,3 +32,5 @@ summary { padding:12px 0; color:var(--vert); font-weight:600; cursor:pointer; } 
 .rond { width:44px; height:44px; border:4px solid var(--trait); border-top-color:var(--vert); border-radius:50%; animation:t 1s linear infinite; margin-bottom:16px; } @keyframes t { to { transform:rotate(360deg); } }
 #message { position:fixed; z-index:6; left:16px; right:16px; bottom:calc(16px + env(safe-area-inset-bottom)); max-width:528px; margin:auto; background:#1c1b18; color:#fff; border-radius:12px; padding:14px 16px; }
 @media (prefers-reduced-motion:reduce) { .rond { animation-duration:4s; } }
+.marche { margin:14px 0 0; } .marche p { margin:0 0 6px; } .marche ul { margin:0; padding-left:20px; } .marche a { color:var(--vert); overflow-wrap:anywhere; }
+.pied { display:flex; justify-content:center; flex-wrap:wrap; gap:4px 20px; margin-top:36px; } .pied a, .pied button { min-height:44px; display:flex; align-items:center; background:none; border:0; padding:0; color:var(--doux); font:15px system-ui,sans-serif; text-decoration:underline; }

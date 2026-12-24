@@ -1,14 +1,26 @@
 import { randomBytes } from "node:crypto";
 import type { Config } from "./config.js";
-import type { IA } from "./ia.js";
+import type { Comparable, IA } from "./ia.js";
 import { type Annonce, ChampsAnnonce, DESCRIPTION_MAX, ErreurUtilisateur, ETATS, exigerComplete, type Publication, TITRE_MAX } from "./modele.js";
 import { Ebay } from "./plateformes/ebay.js";
 import { EbayApi } from "./plateformes/ebay-api.js";
-import { leboncoin, LIEN_DEPOT_LEBONCOIN } from "./plateformes/leboncoin.js";
+import { ASSISTEES, LIEN_DEPOT_LEBONCOIN } from "./plateformes/assistees.js";
 import type { Connecteur, Question } from "./plateformes/types.js";
 import { Stockage } from "./stockage.js";
 
 export type Modifications = Partial<ChampsAnnonce>;
+
+export interface PrixMarche { prix: number; min: number; max: number; sources: Comparable[] }
+
+/** En dessous de trois offres, on ne peut pas parler de prix du marché. */
+export function calculerPrix(trouves: Comparable[]): PrixMarche | null {
+  const sources = [...new Map(trouves.map(c => [c.url, c])).values()].sort((a, b) => a.prix - b.prix);
+  if (sources.length < 3) return null;
+  const m = sources.length / 2;
+  const mediane = (sources[Math.ceil(m) - 1]!.prix + sources[Math.floor(m)]!.prix) / 2;
+  const prix = mediane >= 10 ? Math.round(mediane) : Math.max(0.5, Math.round(mediane * 2) / 2);
+  return { prix, min: sources[0]!.prix, max: sources.at(-1)!.prix, sources };
+}
 
 /** Coeur de l'outil, commun à l'appli téléphone et aux serveurs MCP. */
 export class Service {
@@ -16,13 +28,14 @@ export class Service {
   readonly ebayApi: EbayApi;
   readonly connecteurs: Map<string, Connecteur>;
   private enCours = new Set<string>();
+  private aujourdhui = { jour: "", ia: 0, inscriptions: 0 };
   private depots = new Map<string, { client: string; ref: string; expire: number }>();
 
   constructor(private config: Config, private ia?: IA) {
     this.stockage = new Stockage(config.donnees);
     this.ebayApi = new EbayApi(config.ebay, this.stockage);
-    // Nouvelle plateforme : écrire son Connecteur et l'ajouter ici
-    this.connecteurs = new Map([new Ebay(this.ebayApi, this.stockage), leboncoin].map((c: Connecteur) => [c.id, c]));
+    // Nouvelle plateforme : une ligne dans assistees.ts, ou un Connecteur complet ajouté ici
+    this.connecteurs = new Map([new Ebay(this.ebayApi, this.stockage), ...ASSISTEES].map((c: Connecteur) => [c.id, c]));
   }
 
   connecteur(id: string): Connecteur {
@@ -33,17 +46,43 @@ export class Service {
 
   plateformes(client: string) {
     return Promise.all([...this.connecteurs.values()].map(async c => ({
-      id: c.id, nom: c.nom, mode: c.mode, indisponible: await c.indisponible(client)
+      id: c.id, nom: c.nom, mode: c.mode, remplissage: c.remplissage ?? false, conseil: c.conseil, indisponible: await c.indisponible(client)
     })));
   }
 
-  private async compterIA(client: string) {
+  /** Compteurs du jour, tous clients réunis. Remis à zéro au redémarrage du serveur. */
+  private compteurs() {
     const jour = new Date().toISOString().slice(0, 10);
+    if (this.aujourdhui.jour !== jour) this.aujourdhui = { jour, ia: 0, inscriptions: 0 };
+    return this.aujourdhui;
+  }
+
+  /** Crée un compte anonyme depuis l'appli. Rend son jeton d'accès. */
+  async inscrire(): Promise<string> {
+    if (!this.config.inscriptionLibre) throw new ErreurUtilisateur("Un lien d'accès personnel est nécessaire.", 403);
+    const c = this.compteurs();
+    if (c.inscriptions >= this.config.inscriptionsMaxParJour) throw new ErreurUtilisateur("Trop de nouveaux comptes aujourd'hui. Réessayez demain.", 429);
+    c.inscriptions++;
+    return this.stockage.donnerAcces(`u${randomBytes(12).toString("hex")}`);
+  }
+
+  async supprimerCompte(client: string) {
+    await this.stockage.supprimerCompte(client);
+    this.ebayApi.oublier(client);
+    for (const [k, d] of this.depots) if (d.client === client) this.depots.delete(k);
+  }
+
+  private async compterIA(client: string) {
+    if (!(await this.stockage.compte(client)).accordIA) throw new ErreurUtilisateur("Acceptez d'abord l'utilisation de l'IA, ou remplissez l'annonce à la main.", 403);
+    const total = this.compteurs();
+    if (total.ia >= this.config.iaMaxTotalParJour) throw new ErreurUtilisateur("L'IA a atteint sa limite du jour. Remplissez l'annonce à la main, ou réessayez demain.", 429);
+    const { jour } = total;
     await this.stockage.modifierCompte(client, c => {
       const appels = c.ia?.jour === jour ? c.ia.appels : 0;
       if (appels >= this.config.iaMaxParJour) throw new ErreurUtilisateur("Limite d'utilisation de l'IA atteinte pour aujourd'hui.", 429);
       c.ia = { jour, appels: appels + 1 };
     });
+    total.ia++;
   }
 
   /** L'IA lit les photos et remplit l'annonce. */
@@ -63,6 +102,15 @@ export class Service {
     });
     // Le prix reste une suggestion : il n'est enregistré que lorsque le vendeur le valide
     return { ...maj, prixSuggere: b.prixSuggere };
+  }
+
+  /** Prix du marché : médiane des offres comparables trouvées sur le web, avec leurs sources. */
+  async prixMarche(client: string, ref: string): Promise<PrixMarche | null> {
+    if (!this.ia) throw new ErreurUtilisateur("IA non configurée.");
+    const a = await this.stockage.annonce(client, ref);
+    if (!a.titre || !a.description || !a.etat) throw new ErreurUtilisateur("Remplissez d'abord le titre, la description et l'état.");
+    await this.compterIA(client);
+    return calculerPrix(await this.ia.comparables({ titre: a.titre, description: a.description, etat: a.etat }));
   }
 
   async modifier(client: string, ref: string, m: Modifications): Promise<Annonce> {

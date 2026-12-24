@@ -1,11 +1,16 @@
 # Photo → Annonce
 
-Le vendeur prend son objet en photo avec son téléphone. L'IA rédige l'annonce, le vendeur relit, choisit eBay et/ou leboncoin, puis appuie sur le bouton.
+Le vendeur prend son objet en photo avec son téléphone. L'IA rédige l'annonce et la remplit au prix du marché, le vendeur relit, choisit les sites, puis appuie sur le bouton.
+
+Utilisable dans le navigateur, ou comme application Android et iPhone : voir [mobile/STORE.md](mobile/STORE.md).
 
 | Plateforme | Ce que fait l'outil | Ce que fait le vendeur |
 |---|---|---|
 | **eBay** | Met l'annonce en ligne par l'API officielle, et la retire quand l'objet est vendu | Connecte son compte une fois, répond aux questions obligatoires |
 | **leboncoin** | Ouvre le site et remplit photos, titre, description et prix | Se connecte sur leboncoin, choisit catégorie, état et lieu, **valide lui-même** |
+| **Vinted, Facebook Marketplace, Vestiaire Collective, Beebs, ParuVendu, Etsy, autre site** | Prépare photos, titre, description et prix, et ouvre le site | Colle chaque texte et valide |
+
+Vinted interdit tout logiciel externe sur son site et Facebook les accès automatisés : un script y ferait risquer la suspension du compte du vendeur, l'outil n'en utilise donc pas. Vinted propose une API aux professionnels qu'il sélectionne. Rakuten France a fermé sa place de marché.
 
 leboncoin n'a pas d'API publique de dépôt, et ses conditions interdisent d'utiliser le site pour le compte d'autrui. Le script travaille donc dans le navigateur du vendeur, sur son propre compte. Il ne voit pas le mot de passe, ne clique sur aucun bouton et ne contourne aucune vérification. Les professionnels qui veulent un dépôt entièrement automatique peuvent demander à leboncoin l'import de catalogue (« Offre Agilité »).
 
@@ -40,6 +45,12 @@ Créer une clé sur <https://platform.claude.com> et la mettre dans `ANTHROPIC_A
 
 Le modèle utilisé demande une conservation des données de 30 jours chez Anthropic.
 
+### Prix du marché
+
+L'IA cherche sur le web des offres du même objet, dans le même état. Le prix proposé est la **médiane** d'au moins trois offres, dont les liens sont affichés. Une adresse que la recherche n'a pas renvoyée est écartée. S'il y a moins de trois offres, l'outil le dit et propose l'estimation de l'IA. Le vendeur peut toujours changer le prix.
+
+eBay est exclu de cette recherche : la licence de son API interdit de se servir de ses contenus pour suggérer des prix. Chaque recherche de prix est facturée par Anthropic, en plus de la rédaction.
+
 ## Configurer eBay
 
 1. Créer un compte sur <https://developer.ebay.com>, puis un jeu de clés. Commencer par **Sandbox** (essais, aucune vraie annonce).
@@ -71,13 +82,16 @@ Un serveur par plateforme, à brancher dans Claude :
 npm run build
 claude mcp add ebay-karim      -- node "$PWD/dist/mcp.js" --client karim --plateforme ebay
 claude mcp add leboncoin-karim -- node "$PWD/dist/mcp.js" --client karim --plateforme leboncoin
+claude mcp add vinted-karim    -- node "$PWD/dist/mcp.js" --client karim --plateforme vinted
 ```
 
-Outils : `…_lister`, `…_creer`, `…_preparer`, `…_publier`, `…_marquer_vendu`, et `leboncoin_confirmer_depot`. Ces serveurs lisent le même `.env` et les mêmes annonces que l'appli : ils tournent sur la même machine. Le client connecte d'abord son compte eBay dans l'appli.
+Plateformes : `ebay`, `leboncoin`, `vinted`, `facebook`, `vestiaire`, `beebs`, `paruvendu`, `etsy`, `autre`. Seul eBay met en ligne tout seul.
+
+Outils : `…_lister`, `…_creer`, `…_preparer`, `…_publier`, `…_marquer_vendu`, et `…_confirmer_depot` (toutes sauf eBay). Ces serveurs lisent le même `.env` et les mêmes annonces que l'appli : ils tournent sur la même machine. Le client connecte d'abord son compte eBay dans l'appli.
 
 ## Ajouter une plateforme
 
-Écrire un `Connecteur` (`src/plateformes/types.ts`), sur le modèle de `ebay.ts` s'il existe une API officielle, puis l'ajouter dans `src/service.ts`.
+Site à remplir à la main : une ligne dans `src/plateformes/assistees.ts`. Site avec une API officielle : écrire un `Connecteur` (`src/plateformes/types.ts`) sur le modèle de `ebay.ts`, puis l'ajouter dans `src/service.ts`. Lire d'abord les conditions du site.
 
 ## Données
 

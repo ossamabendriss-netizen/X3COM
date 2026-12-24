@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Serveurs MCP. Un serveur par plateforme avec --plateforme ebay | leboncoin,
+ * Serveurs MCP. Un serveur par plateforme avec --plateforme ebay | leboncoin | vinted | ...,
  * ou un seul serveur pour toutes les plateformes sans l'option.
  * --client <id> : client pour lequel ce serveur travaille.
  */
@@ -17,7 +17,7 @@ const { values } = parseArgs({ options: { client: { type: "string" }, plateforme
 // Pas d'IA interne : c'est le Claude connecté à ce serveur qui rédige et répond aux questions
 const service = new Service(lireConfig());
 if (!values.client) {
-  console.error("Usage : node dist/mcp.js --client <identifiant> [--plateforme ebay|leboncoin]");
+  console.error(`Usage : node dist/mcp.js --client <identifiant> [--plateforme ${[...service.connecteurs.keys()].join("|")}]`);
   process.exit(1);
 }
 const client = values.client;
@@ -56,7 +56,7 @@ function creerServeur(): McpServer {
 
   s.registerTool(`${prefixe}_creer`, {
     title: "Créer une annonce",
-    description: "Enregistre un brouillon d'annonce à partir de photos présentes sur cette machine. Ne publie rien. N'écris que ce que montrent les photos ou ce que dit le vendeur, défauts compris ; demande-lui le prix et l'état en cas de doute.",
+    description: "Enregistre un brouillon d'annonce à partir de photos présentes sur cette machine. Ne publie rien. N'écris que ce que montrent les photos ou ce que dit le vendeur, défauts compris ; demande-lui l'état en cas de doute. Prix : cherche sur le web (hors eBay) ce que demandent les vendeurs du même objet dans le même état, prends la médiane d'au moins trois offres et montre tes sources au vendeur ; ne présente jamais une estimation comme un prix du marché.",
     inputSchema: ChampsAnnonce.extend({
       photos: z.array(z.string()).min(1).max(PHOTOS_MAX).describe("Chemins absolus de photos JPEG ou PNG")
     }).strict(),
@@ -87,7 +87,7 @@ function creerServeur(): McpServer {
 
   s.registerTool(`${prefixe}_publier`, {
     title: "Publier l'annonce",
-    description: "Publie l'annonce sur la plateforme, après l'accord du vendeur sur le texte et le prix. Statut « en_ligne » : c'est fait. Statut « a_deposer » (leboncoin) : rien n'est encore en ligne, le vendeur doit valider dans l'application ; donne-lui le titre, la description, le prix et le lien. Sans risque de doublon si on le relance.",
+    description: "Publie l'annonce sur la plateforme, après l'accord du vendeur sur le texte et le prix. Statut « en_ligne » : c'est fait. Statut « a_deposer » (toutes sauf eBay) : rien n'est encore en ligne, le vendeur doit valider dans l'application ; donne-lui le titre, la description, le prix et le lien. Sans risque de doublon si on le relance.",
     inputSchema: z.strictObject({ ref, plateforme }),
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true }
   }, async a => {
@@ -110,7 +110,7 @@ function creerServeur(): McpServer {
   if (ids.some(id => service.connecteur(id).mode === "assiste")) {
     s.registerTool(`${prefixe}_confirmer_depot`, {
       title: "Confirmer le dépôt",
-      description: "À appeler seulement quand le vendeur dit avoir lui-même mis l'annonce en ligne (leboncoin).",
+      description: "À appeler seulement quand le vendeur dit avoir lui-même mis l'annonce en ligne.",
       inputSchema: z.strictObject({ ref, plateforme }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
     }, async a => rendre(resume(await service.confirmerDepot(client, a.ref, a.plateforme))));

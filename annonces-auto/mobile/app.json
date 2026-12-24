@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "Photo Annonce",
+    "slug": "photo-annonce",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icone.png",
+    "scheme": "photoannonce",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "fr.photoannonce.app",
+      "config": { "usesNonExemptEncryption": false },
+      "infoPlist": {
+        "CFBundleDevelopmentRegion": "fr",
+        "NSCameraUsageDescription": "Pour photographier les objets que vous vendez.",
+        "NSPhotoLibraryUsageDescription": "Pour choisir les photos des objets que vous vendez."
+      }
+    },
+    "android": {
+      "package": "fr.photoannonce.app",
+      "adaptiveIcon": { "foregroundImage": "./assets/icone-android.png", "backgroundColor": "#14532d" },
+      "blockedPermissions": [
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    },
+    "plugins": [
+      ["expo-splash-screen", { "image": "./assets/icone-android.png", "imageWidth": 180, "backgroundColor": "#14532d" }],
+      ["expo-media-library", {
+        "photosPermission": "Pour choisir les photos des objets que vous vendez.",
+        "savePhotosPermission": "Pour enregistrer les photos de votre annonce, à réutiliser sur les autres sites.",
+        "granularPermissions": []
+      }]
+    ],
+    "extra": {
+      "serveur": "https://A-REMPLACER.example",
+      "remplissageLeboncoin": true
+    }
+  }
+}

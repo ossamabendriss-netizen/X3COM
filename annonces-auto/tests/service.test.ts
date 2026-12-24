@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { after, beforeEach, test } from "node:test";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { creerApp } from "../src/app.js";
 import type { Config } from "../src/config.js";
-import { Service } from "../src/service.js";
+import { calculerPrix, Service } from "../src/service.js";
+import { destination, injection, lireJeton } from "../mobile/regles.js";
 import { fausseConfig, fausseIA, fauxEbay, JPEG } from "./faux.js";
 
 let ebay: Awaited<ReturnType<typeof fauxEbay>>;
@@ -22,7 +23,7 @@ beforeEach(async () => {
   config = await fausseConfig(ebay.base);
   service = new Service(config, fausseIA);
   await service.stockage.donnerAcces(C);
-  await service.stockage.modifierCompte(C, c => { c.ebay = { refreshToken: "R", expireLe: "2030-01-01" }; });
+  await service.stockage.modifierCompte(C, c => { c.ebay = { refreshToken: "R", expireLe: "2030-01-01" }; c.accordIA = "2026-01-01"; });
 });
 after(() => ebay.fermer());
 
@@ -146,6 +147,49 @@ test("leboncoin : le lien d'envoi expire", async () => {
   try { await assert.rejects(service.lireDepot(jeton), /expiré/); } finally { Date.now = horloge; }
 });
 
+test("prix du marché : médiane sourcée, jamais avec moins de trois offres", async () => {
+  const offre = (prix: number, url = `https://x.fr/${prix}`) => ({ titre: "x", prix, url });
+  assert.equal(calculerPrix([offre(10), offre(20)]), null);
+  assert.equal(calculerPrix([offre(10), offre(20), offre(20)]), null, "la même page ne compte qu'une fois");
+  assert.equal(calculerPrix([offre(900), offre(20), offre(22)])!.prix, 22, "un prix aberrant ne décale pas tout");
+  assert.equal(calculerPrix([offre(3), offre(4), offre(3.4)])!.prix, 3.5);
+  const ref = await brouillon();
+  const m = await service.prixMarche(C, ref);
+  assert.deepEqual([m!.prix, m!.min, m!.max, m!.sources.length], [255, 240, 300, 4]);
+});
+
+test("autres sites : rien n'est déclaré en ligne, le vendeur dépose", async () => {
+  const ref = await brouillon();
+  for (const id of ["vinted", "facebook", "vestiaire", "beebs", "paruvendu", "etsy", "autre"]) {
+    assert.equal((await service.publier(C, ref, id)).statut, "a_deposer");
+  }
+  assert.deepEqual((await service.plateformes(C)).filter(p => p.remplissage).map(p => p.id), ["leboncoin"]);
+});
+
+test("stores : inscription libre plafonnée, accord IA exigé, compte effaçable", async () => {
+  const serveur = creerApp(service, config).listen(0);
+  after(() => serveur.close());
+  const base = `http://127.0.0.1:${(serveur.address() as AddressInfo).port}`;
+  const appel = (chemin: string, method = "GET", headers = {}, corps?: object) => fetch(base + chemin, {
+    method, headers: { "content-type": "application/json", ...headers }, ...(corps ? { body: JSON.stringify(corps) } : {})
+  });
+  assert.match(await (await appel("/confidentialite")).text(), /Test &lt;b&gt;/);
+  const r = await appel("/api/inscription", "POST", {}, { accepte: true });
+  assert.equal(r.status, 201);
+  const moi = { cookie: r.headers.get("set-cookie")!.split(";")[0]! };
+  const { ref } = await (await appel("/api/annonces", "POST", moi, { photos: [JPEG.toString("base64")] })).json() as { ref: string };
+  assert.equal((await appel(`/api/annonces/${ref}/rediger`, "POST", moi, {})).status, 403);
+  await appel("/api/accord-ia", "POST", moi, {});
+  assert.equal((await appel(`/api/annonces/${ref}/rediger`, "POST", moi, {})).status, 200);
+  assert.equal((await appel(`/api/annonces/${ref}/prix`, "POST", moi, {})).status, 200);
+  assert.equal((await appel("/api/compte", "DELETE", moi)).status, 200);
+  assert.equal((await appel("/api/accueil", "GET", moi)).status, 401);
+  assert.equal((await appel("/api/inscription", "POST", {}, { accepte: true })).status, 201);
+  assert.equal((await appel("/api/inscription", "POST", {}, { accepte: true })).status, 429);
+  config.inscriptionLibre = false;
+  assert.equal((await appel("/api/inscription", "POST", {}, { accepte: true })).status, 403);
+});
+
 test("limite quotidienne de l'IA", async () => {
   config.iaMaxParJour = 1;
   const { ref } = await service.stockage.creer(C, [JPEG]);
@@ -180,4 +224,23 @@ test("MCP : un serveur par plateforme, création puis publication", async () => 
   assert.equal(p.statut, "a_deposer");
   assert.equal(p.titre, champs.titre);
   await lbc.close();
+});
+
+test("appli mobile : adresses, jeton et script embarqué", async () => {
+  const S = "https://appli.exemple.fr";
+  const ou = (url: string, page = S + "/") => destination(url, page, S);
+  assert.equal(ou(S + "/confidentialite"), "ici");
+  assert.equal(ou("https://auth.ebay.com/oauth2/authorize?x"), "ici");
+  assert.equal(ou("https://www.ebay.fr/securite", "https://signin.ebay.fr/ws"), "ici");
+  assert.equal(ou("https://www.ebay.fr/itm/1100"), "dehors");
+  assert.equal(ou("https://www.vinted.fr/items/new"), "dehors");
+  assert.equal(ou("https://auth.ebay.com.pirate.fr/"), "dehors");
+  assert.equal(ou("https://appli.exemple.fr.pirate.fr/"), "dehors");
+  for (const u of ["http://appli.exemple.fr/", "javascript:alert(1)", "file:///etc/passwd", "intent://x"]) assert.equal(ou(u), "refus");
+  assert.equal(lireJeton("https://www.leboncoin.fr/deposer-une-annonce#photo-annonce=" + "a".repeat(32)), "a".repeat(32));
+  assert.equal(lireJeton("https://pirate.fr/#photo-annonce=" + "a".repeat(32)), undefined);
+  const racine = new URL("../", import.meta.url);
+  const { script } = JSON.parse(await readFile(new URL("mobile/script-leboncoin.json", racine), "utf8"));
+  assert.ok((await readFile(new URL("navigateur/leboncoin.user.js", racine), "utf8")).endsWith(script), "relancer « npm run script » dans mobile/");
+  new Function(injection(script, { titre: "\"'`</script>\u2028" }));
 });

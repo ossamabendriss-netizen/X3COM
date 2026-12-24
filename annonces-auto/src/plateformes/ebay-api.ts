@@ -46,6 +46,8 @@ export class EbayApi {
     this.jetons.delete(client);
   }
 
+  oublier(client: string) { this.jetons.delete(client); }
+
   private async demanderJeton(corps: Record<string, string>): Promise<Jeton> {
     const { clientId, clientSecret, api } = this.config;
     return (await this.envoyer(`${api}/identity/v1/oauth2/token`, {

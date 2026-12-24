@@ -3,6 +3,10 @@ const ecran = $("ecran");
 let donnees; // plateformes, annonces, codePostal, etats, photosMax
 let photos = []; // { blob, url }
 
+// Dans l'appli des stores, certaines actions passent par le téléphone (voir mobile/App.tsx)
+const dansAppli = Boolean(window.ReactNativeWebView);
+const demanderAppli = (type, contenu) => window.ReactNativeWebView.postMessage(JSON.stringify({ type, ...contenu }));
+
 /** Crée un élément ; les textes passent par textContent, jamais par du HTML. */
 function el(balise, attributs = {}, ...enfants) {
   const e = document.createElement(balise);
@@ -55,7 +59,7 @@ async function patienter(texte, action) {
 
 async function accueil() {
   try { donnees = await api("accueil"); } catch (e) {
-    if (e.statut === 401) afficher(el("h2", {}, "Accès personnel"), el("p", {}, "Ouvrez le lien d'accès qui vous a été envoyé pour utiliser l'appli sur ce téléphone."));
+    if (e.statut === 401) await bienvenue();
     else afficher(el("p", { className: "erreur" }, e.message), bouton("Réessayer", accueil, true));
     return;
   }
@@ -67,8 +71,43 @@ async function accueil() {
     selecteurPhotos("Prendre une photo", true, true),
     selecteurPhotos("Choisir dans la galerie", false),
     donnees.annonces.length > 0 && el("h3", {}, "Mes annonces"),
-    donnees.annonces.map(carteAnnonce)
+    donnees.annonces.map(carteAnnonce),
+    el("p", { className: "pied" }, el("a", { href: "/confidentialite" }, "Confidentialité"),
+      el("button", { type: "button", onclick: supprimerCompte }, "Supprimer mon compte"))
   );
+}
+
+async function bienvenue() {
+  const { inscriptionLibre } = await api("ouverture").catch(() => ({}));
+  if (!inscriptionLibre) return afficher(el("h2", {}, "Accès personnel"), el("p", {}, "Ouvrez le lien d'accès qui vous a été envoyé pour utiliser l'appli sur ce téléphone."));
+  afficher(
+    el("h2", {}, "Vendez en quelques photos"),
+    el("p", {}, "Photographiez un objet : l'annonce et son prix sont préparés, puis publiés sur eBay ou prêts à déposer sur leboncoin, Vinted et d'autres sites."),
+    bouton("Commencer", async () => {
+      if (await patienter("Création de votre espace…", () => api("inscription", { accepte: true }))) accueil();
+    }, true),
+    el("p", { className: "doux", style: "margin-top:14px" }, "Sans e-mail ni mot de passe : votre espace reste sur ce téléphone. ", el("a", { href: "/confidentialite" }, "Confidentialité"))
+  );
+}
+
+async function supprimerCompte() {
+  if (!confirm("Supprimer définitivement votre compte, vos annonces et vos photos ? Les annonces déjà en ligne restent sur leurs sites : retirez-les d'abord.")) return;
+  if (await patienter("Suppression…", () => api("compte", {}, "DELETE"))) { await accueil(); dire("Compte supprimé."); }
+}
+
+/** Accord demandé une fois, avant le premier envoi de photos à l'IA. */
+function accordIA() {
+  if (donnees.accordIA) return Promise.resolve(true);
+  return new Promise(ok => afficher(
+    titre("Rédaction par l'IA"),
+    el("p", {}, "Pour rédiger l'annonce et chercher le prix du marché, vos photos et vos précisions sont envoyées à Claude, l'IA de la société Anthropic (États-Unis), qui peut les conserver 30 jours."),
+    el("p", {}, "Évitez les photos où l'on voit une personne, une adresse ou un document."),
+    el("p", {}, el("a", { href: "/confidentialite" }, "En savoir plus")),
+    bouton("J'accepte", async () => {
+      if (await patienter("Enregistrement…", () => api("accord-ia", {}))) { donnees.accordIA = true; ok(true); }
+    }, true),
+    bouton("Non, je remplis moi-même", () => ok(false))
+  ));
 }
 
 function carteAnnonce(a) {
@@ -154,39 +193,65 @@ const enBase64 = blob => new Promise((ok, ko) => {
 });
 
 async function rediger() {
+  const avecIA = await accordIA();
   let annonce = await patienter("Envoi des photos…", async () =>
     api("annonces", { photos: await Promise.all(photos.map(p => enBase64(p.blob))) }));
-  if (!annonce) return;
-  const remplie = await patienter("L'IA regarde vos photos et rédige l'annonce…", () => api(`annonces/${annonce.ref}/rediger`, { note }));
+  if (!annonce) return ecranPhotos();
+  const remplie = avecIA && await patienter("L'IA regarde vos photos et rédige l'annonce…", () => api(`annonces/${annonce.ref}/rediger`, { note }));
   note = "";
   // Si l'IA échoue, le vendeur garde ses photos et remplit l'annonce lui-même
-  relecture(remplie ?? annonce, remplie?.prixSuggere ?? null);
+  relecture(remplie || annonce, remplie ? remplie.prixSuggere : null, Boolean(remplie));
 }
 
 // ---- Relecture et choix de l'application ----
 
-function relecture(a, prixSuggere) {
+function relecture(a, prixSuggere, chercherPrix) {
+  const enTexte = n => String(n ?? "").replace(".", ",");
+  let prixSaisi = false;
   const champ = (nom, controle, aide) => el("label", { className: "champ" }, nom, aide && el("small", {}, " " + aide), controle);
   const c = {
     titre: el("input", { value: a.titre ?? "", maxLength: 80 }),
     description: el("textarea", { value: a.description ?? "", maxLength: 3500 }),
-    prix: el("input", { value: String(a.prix ?? prixSuggere ?? "").replace(".", ","), inputMode: "decimal" }),
+    prix: el("input", { value: enTexte(a.prix), inputMode: "decimal", oninput: () => { prixSaisi = true; } }),
     codePostal: el("input", { value: a.codePostal ?? donnees.codePostal, inputMode: "numeric", maxLength: 5, autocomplete: "postal-code" }),
     etat: el("select", {}, el("option", { value: "" }, "Choisir…"), Object.entries(donnees.etats).map(([v, t]) => el("option", { value: v }, t)))
   };
   c.etat.value = a.etat ?? "";
   const lire = () => ({
     titre: c.titre.value, description: c.description.value, etat: c.etat.value || undefined,
-    prix: Number(c.prix.value.replace(/\s/g, "").replace(",", ".")) || undefined, codePostal: c.codePostal.value.trim()
+    prix: Number(c.prix.value.replace(/\s/g, "").replace(",", ".")) || undefined, codePostal: c.codePostal.value.trim() || undefined
   });
   const enregistrer = () => api(`annonces/${a.ref}`, lire(), "PATCH");
+
+  // Le prix se remplit seul, sauf si le vendeur a commencé à taper le sien
+  const marche = el("div", { className: "marche", role: "status" });
+  const remplirPrix = async () => {
+    prixSaisi = false;
+    marche.replaceChildren(el("p", { className: "doux" }, "Recherche du prix du marché…"));
+    let m = null, souci = "";
+    try {
+      await enregistrer();
+      m = await api(`annonces/${a.ref}/prix`, {});
+    } catch (e) { souci = e.message; }
+    const prix = m?.prix ?? prixSuggere;
+    if (prix && !prixSaisi) c.prix.value = enTexte(prix);
+    const euros = n => `${n.toLocaleString("fr-FR")} €`;
+    marche.replaceChildren(...(m ? [
+      el("p", {}, el("strong", {}, `Prix du marché : ${euros(m.prix)}`), ` (${m.sources.length} offres, de ${euros(m.min)} à ${euros(m.max)})`),
+      el("details", {}, el("summary", {}, "Voir les offres comparées"), el("ul", {}, m.sources.map(s => el("li", {},
+        el("a", { href: s.url, target: "_blank", rel: "noopener noreferrer" }, s.titre), ` : ${euros(s.prix)}`)))),
+      el("p", { className: "doux" }, "Ce sont des prix demandés : le prix de vente final est souvent un peu plus bas.")
+    ] : [el("p", { className: "doux" }, (souci || "Pas assez d'offres comparables trouvées.") + (prixSuggere ? ` Prix estimé par l'IA : ${euros(prixSuggere)}, à vérifier.` : " Fixez le prix vous-même."))]),
+      bouton("Chercher à nouveau", remplirPrix));
+  };
+  if (donnees.accordIA && !chercherPrix) marche.append(bouton("Chercher le prix du marché", remplirPrix));
 
   const applis = donnees.plateformes.map(p => {
     const deja = a.publications[p.id]?.statut === "en_ligne";
     const case_ = el("input", { type: "checkbox", value: p.id, disabled: Boolean(p.indisponible) });
     return el("label", { className: "choix" }, case_,
       el("span", {}, p.nom, el("small", {}, p.indisponible?.raison ?? (deja && p.mode === "automatique" ? "Déjà en ligne : sera mise à jour"
-        : p.mode === "automatique" ? "Mise en ligne automatique" : "Remplie pour vous, vous validez sur le site"))),
+        : [p.conseil, p.mode === "automatique" ? "Mise en ligne automatique" : p.remplissage ? "Remplie pour vous, vous validez sur le site" : p.id !== "autre" && "Prête à coller, vous validez sur le site"].filter(Boolean).join(". ")))),
       p.indisponible?.connexion && el("a", { href: p.indisponible.connexion, onclick: async e => {
         e.preventDefault();
         // Le brouillon est gardé pendant l'aller-retour sur eBay, même incomplet
@@ -201,7 +266,7 @@ function relecture(a, prixSuggere) {
     a.avertissements.length > 0 && el("div", { className: "avis" }, "À vérifier :", el("ul", {}, a.avertissements.map(t => el("li", {}, t)))),
     champ("Titre", c.titre), champ("Description", c.description),
     champ("État", c.etat, "(vous en êtes responsable)"),
-    el("div", { className: "deux" }, champ("Prix (€)", c.prix, a.prix || !prixSuggere ? "" : "estimé par l'IA"), champ("Code postal", c.codePostal)),
+    el("div", { className: "deux" }, champ("Prix (€)", c.prix), champ("Code postal", c.codePostal)), marche,
     el("h3", {}, "Où la publier ?"), applis,
     bouton("Publier", async () => {
       const choisies = applis.map(l => l.querySelector("input")).filter(i => i.checked).map(i => i.value);
@@ -212,6 +277,7 @@ function relecture(a, prixSuggere) {
       if (maj) publierSur(maj, choisies, []);
     }, true)
   );
+  if (chercherPrix) remplirPrix();
 }
 
 // ---- Publication ----
@@ -276,22 +342,40 @@ function bilan(a, resultats) {
 function depotAssiste(a, p, publication) {
   const copier = (nom, texte) => {
     const b = bouton(`Copier ${nom}`, async () => {
-      try { await navigator.clipboard.writeText(texte); b.textContent = `Copié : ${nom}`; } catch { dire("Copie refusée par le téléphone."); }
+      try {
+        if (dansAppli) demanderAppli("copier", { texte }); else await navigator.clipboard.writeText(texte);
+        b.textContent = `Copié : ${nom}`;
+      } catch { dire("Copie refusée par le téléphone."); }
     });
     return b;
   };
   // Fichiers chargés d'avance : le partage doit partir aussitôt après l'appui
   const partage = bouton("Enregistrer les photos", async () => {
+    if (dansAppli) return demanderAppli("photos", { photos: partage.donnees });
     try { await navigator.share({ files: partage.fichiers }); } catch (e) { if (e.name !== "AbortError") dire("Partage impossible sur ce téléphone."); }
   });
   partage.hidden = true;
   Promise.all(a.photos.map(async n => {
     const b = await (await fetch(`/api/annonces/${a.ref}/photos/${n}`)).blob();
     return new File([b], n, { type: b.type });
-  })).then(f => { partage.fichiers = f; partage.hidden = !navigator.canShare?.({ files: f }); }).catch(() => {});
+  })).then(async f => {
+    if (dansAppli) { partage.donnees = await Promise.all(f.map(enBase64)); partage.hidden = false; return; }
+    partage.fichiers = f; partage.hidden = !navigator.canShare?.({ files: f });
+  }).catch(() => {});
+  // Beaucoup de sites n'ont qu'un champ de texte : l'annonce entière, prix compris, tient en une copie
+  const entiere = `${a.titre}\n\n${a.description}\n\nÉtat : ${donnees.etats[a.etat]}\nPrix : ${a.prix.toLocaleString("fr-FR")} €`;
+  const aLaMain = [partage, copier("le titre", a.titre), copier("la description", a.description), copier("le prix", String(a.prix).replace(".", ",")),
+    copier("toute l'annonce", entiere),
+    publication.url && el("a", { className: "bouton principal", href: publication.url, target: "_blank", rel: "noopener" }, `Ouvrir ${p.nom}`)];
+  const enLigne = bouton("C'est en ligne", async e => {
+    if (await patienter("Enregistrement…", () => api(`annonces/${a.ref}/${p.id}/confirmer`, {}))) { e.target.textContent = "Noté : en ligne"; e.target.disabled = true; }
+  });
+  if (!p.remplissage) return el("div", { className: "carte" }, el("strong", {}, `${p.nom} : prête à coller`),
+    el("p", { className: "doux" }, "Enregistrez les photos, ouvrez le site, puis revenez ici copier chaque texte. Vous validez vous-même, depuis votre compte."), aLaMain, enLigne);
   return el("div", { className: "carte" }, el("strong", {}, `${p.nom} : prête, il reste à valider`),
     el("p", { className: "doux" }, `${p.nom} s'ouvre et vous demande de vous connecter si besoin. Photos, titre, description et prix se remplissent seuls ; vous relisez et validez.`),
     bouton(`Envoyer sur ${p.nom}`, () => {
+      if (dansAppli) return patienter(`Ouverture de ${p.nom}…`, async () => demanderAppli("leboncoin", await api(`annonces/${a.ref}/${p.id}/lien`, {})));
       // Onglet ouvert avant l'appel au serveur, sinon le téléphone le bloque
       const onglet = window.open("", "_blank");
       patienter(`Ouverture de ${p.nom}…`, async () => {
@@ -301,17 +385,14 @@ function depotAssiste(a, p, publication) {
         } catch (e) { onglet?.close(); throw e; }
       });
     }, true),
-    el("details", {}, el("summary", {}, "Première fois : activer le remplissage"),
+    !dansAppli && el("details", {}, el("summary", {}, "Première fois : activer le remplissage"),
       el("ol", {},
         el("li", {}, "Android : installez Firefox, puis son extension Violentmonkey. iPhone : installez l'app gratuite « Userscripts », puis activez-la dans Réglages > Safari > Extensions."),
         el("li", {}, el("a", { href: "/leboncoin.user.js", target: "_blank" }, "Ouvrez ce script"), " dans ce navigateur et acceptez l'installation."),
         el("li", {}, "Revenez ici et appuyez sur « Envoyer ». Utilisez toujours ce navigateur pour vendre."))),
     el("details", {}, el("summary", {}, "Remplir à la main"),
-      partage, copier("le titre", a.titre), copier("la description", a.description), copier("le prix", String(a.prix)),
-      el("a", { className: "bouton", href: publication.url, target: "_blank", rel: "noopener" }, `Ouvrir ${p.nom}`)),
-    bouton("C'est en ligne", async e => {
-      if (await patienter("Enregistrement…", () => api(`annonces/${a.ref}/${p.id}/confirmer`, {}))) { e.target.textContent = "Noté : en ligne"; e.target.disabled = true; }
-    }));
+      aLaMain),
+    enLigne);
 }
 
 // ---- Démarrage ----

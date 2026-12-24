@@ -83,6 +83,7 @@ export async function fauxEbay() {
 export async function fausseConfig(base: string): Promise<Config> {
   return {
     baseUrl: "http://localhost", port: 0, donnees: await mkdtemp(join(tmpdir(), "annonces-")), iaMaxParJour: 20,
+    iaMaxTotalParJour: 1000, inscriptionLibre: true, inscriptionsMaxParJour: 2, editeur: { nom: "Test <b>", contact: "contact@exemple.fr" },
     ebay: { production: true, clientId: "id", clientSecret: "secret", ruName: "RU", api: base, apim: base, auth: base }
   };
 }
@@ -92,6 +93,7 @@ export const fausseIA: IA = {
     titre: "iPhone 13 128 Go noir", description: "iPhone 13 noir, petite rayure visible au dos.", etat: "bon",
     prixSuggere: 280, avertissements: ["Vérifiez la capacité de la batterie."]
   }),
+  comparables: async () => [240, 300, 260, 250].map((prix, i) => ({ titre: `iPhone 13 n°${i}`, prix, url: `https://exemple.fr/${i}` })),
   repondre: async (_p, _a, questions) => Object.fromEntries(questions.flatMap(q =>
     q.cle === "categorie" ? [[q.cle, "9355"]] : q.cle === "aspect:Marque" ? [[q.cle, "Apple"]] : []))
 };

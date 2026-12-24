@@ -1,0 +1,146 @@
+import * as Clipboard from "expo-clipboard";
+import Constants from "expo-constants";
+import { File, Paths } from "expo-file-system";
+import { Asset, requestPermissionsAsync } from "expo-media-library";
+import { StatusBar } from "expo-status-bar";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Alert, BackHandler, Linking, Modal, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { WebView, type WebViewMessageEvent } from "react-native-webview";
+import { destination, injection, lireJeton } from "./regles";
+import { script } from "./script-leboncoin.json";
+
+const { serveur, remplissageLeboncoin } = Constants.expoConfig!.extra as { serveur: string; remplissageLeboncoin: boolean };
+const VERT = "#14532d";
+const DEPOT = "https://www.leboncoin.fr/deposer-une-annonce";
+
+type Demande = { type: "copier"; texte: string } | { type: "photos"; photos: string[] } | { type: "leboncoin"; url: string };
+
+async function enregistrerPhotos(photos: string[]) {
+  // À partir d'Android 13, ajouter une photo à la galerie ne demande aucune permission
+  if (Platform.OS === "ios" || Number(Platform.Version) < 33) {
+    const { granted } = await requestPermissionsAsync(true);
+    if (!granted) throw new Error("Autorisez l'ajout de photos dans les réglages du téléphone.");
+  }
+  for (const [i, donnees] of photos.entries()) {
+    const fichier = new File(Paths.cache, `annonce-${Date.now()}-${i + 1}.jpg`);
+    fichier.write(donnees, { encoding: "base64" });
+    try { await Asset.create(fichier.uri); } finally { fichier.delete(); }
+  }
+}
+
+function Contenu() {
+  const page = useRef<WebView<{}>>(null);
+  const actuelle = useRef(serveur);
+  const [peutReculer, setPeutReculer] = useState(false);
+  const [depot, setDepot] = useState<unknown>(); // annonce en cours de dépôt sur leboncoin
+  const [ouvert, setOuvert] = useState(false);
+  const aInjecter = useMemo(() => (depot ? injection(script, depot) : undefined), [depot]);
+
+  useEffect(() => {
+    const retour = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (!peutReculer) return false;
+      page.current?.goBack();
+      return true;
+    });
+    return () => retour.remove();
+  }, [peutReculer]);
+
+  const ouvrirLeboncoin = async (url: string) => {
+    const jeton = lireJeton(url);
+    if (!jeton) return;
+    if (!remplissageLeboncoin) return void Linking.openURL(DEPOT);
+    const r = await fetch(`${serveur}/depot/${jeton}`);
+    if (!r.ok) throw new Error("Annonce introuvable. Appuyez de nouveau sur « Envoyer ».");
+    setDepot(await r.json());
+    setOuvert(true);
+  };
+
+  const recevoir = async ({ nativeEvent }: WebViewMessageEvent) => {
+    // Seules nos pages peuvent demander une action au téléphone
+    if (!nativeEvent.url.startsWith(serveur + "/")) return;
+    try {
+      const d = JSON.parse(nativeEvent.data) as Demande;
+      if (d.type === "copier") await Clipboard.setStringAsync(d.texte);
+      if (d.type === "photos") {
+        await enregistrerPhotos(d.photos);
+        Alert.alert("Photos enregistrées", "Vous les trouverez dans la galerie du téléphone.");
+      }
+      if (d.type === "leboncoin") await ouvrirLeboncoin(d.url);
+    } catch (e) {
+      Alert.alert("Action impossible", e instanceof Error ? e.message : "Réessayez.");
+    }
+  };
+
+  if (serveur.includes("A-REMPLACER")) return <Text style={s.texte}>Adresse du serveur manquante : renseignez « serveur » dans app.json.</Text>;
+  return (
+    <>
+      <WebView<{}>
+        ref={page}
+        source={{ uri: serveur }}
+        style={s.page}
+        originWhitelist={["https://*", "mailto:*", "about:blank"]}
+        setSupportMultipleWindows={false}
+        allowsBackForwardNavigationGestures
+        onNavigationStateChange={n => { actuelle.current = n.url; setPeutReculer(n.canGoBack); }}
+        onShouldStartLoadWithRequest={r => {
+          const ou = destination(r.url, actuelle.current, serveur);
+          if (ou === "dehors") Linking.openURL(r.url).catch(() => Alert.alert("Ouverture impossible"));
+          return ou === "ici";
+        }}
+        onMessage={recevoir}
+        startInLoadingState
+        renderLoading={() => <View style={s.attente}><ActivityIndicator size="large" color={VERT} /></View>}
+        renderError={() => (
+          <View style={s.attente}>
+            <Text style={s.texte}>Pas de connexion au service.</Text>
+            <Pressable accessibilityRole="button" style={s.bouton} onPress={() => page.current?.reload()}><Text style={s.boutonTexte}>Réessayer</Text></Pressable>
+          </View>
+        )}
+      />
+      <Modal visible={ouvert} animationType="slide" onRequestClose={() => setOuvert(false)}>
+        <SafeAreaProvider>
+          <SafeAreaView style={s.haut} edges={["top"]}>
+            <View style={s.barre}>
+              <Pressable accessibilityRole="button" style={s.fermer} onPress={() => setOuvert(false)}><Text style={s.boutonTexte}>Retour à l'appli</Text></Pressable>
+              <Text style={s.site}>leboncoin.fr</Text>
+            </View>
+            {ouvert && (
+              <WebView<{}>
+                source={{ uri: DEPOT }}
+                style={s.page}
+                originWhitelist={["https://*", "about:*"]}
+                setSupportMultipleWindows={false}
+                injectedJavaScript={aInjecter}
+                onMessage={m => { if (m.nativeEvent.data === "fini") setDepot(undefined); }}
+              />
+            )}
+          </SafeAreaView>
+        </SafeAreaProvider>
+      </Modal>
+    </>
+  );
+}
+
+export default function App() {
+  return (
+    <SafeAreaProvider>
+      <SafeAreaView style={s.haut} edges={["top"]}>
+        <StatusBar style="light" />
+        <Contenu />
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
+}
+
+const s = StyleSheet.create({
+  haut: { flex: 1, backgroundColor: VERT },
+  page: { flex: 1, backgroundColor: "#f7f6f2" },
+  attente: { ...StyleSheet.absoluteFill, backgroundColor: "#f7f6f2", alignItems: "center", justifyContent: "center", padding: 24 },
+  texte: { fontSize: 17, color: "#1c1b18", backgroundColor: "#f7f6f2", padding: 24, textAlign: "center" },
+  bouton: { backgroundColor: VERT, borderRadius: 12, paddingVertical: 14, paddingHorizontal: 24 },
+  boutonTexte: { color: "#fff", fontSize: 17, fontWeight: "600" },
+  barre: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 },
+  fermer: { minHeight: 48, justifyContent: "center" },
+  site: { color: "#fff", fontSize: 15 }
+});

@@ -5,6 +5,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import * as z from "zod/v4";
 import { type Config, RACINE } from "./config.js";
 import { ErreurUtilisateur, ETATS, PHOTOS_MAX } from "./modele.js";
+import { pageConfidentialite } from "./confidentialite.js";
 import type { Service } from "./service.js";
 
 const Creation = z.object({ photos: z.array(z.string()).min(1).max(PHOTOS_MAX) });
@@ -21,6 +22,8 @@ export function creerApp(service: Service, config: Config) {
   const app = express();
   const securise = config.baseUrl.startsWith("https://");
   const { stockage } = service;
+  const cookie = { httpOnly: true, sameSite: "lax", secure: securise, path: "/" } as const;
+  const ouvrirSession = (res: Response, acces: string) => res.cookie("acces", acces, { ...cookie, maxAge: 180 * 24 * 3600_000 });
   const connexions = new Map<string, { client: string; expire: number }>();
   app.disable("x-powered-by");
 
@@ -46,11 +49,16 @@ export function creerApp(service: Service, config: Config) {
     res.set("Cache-Control", "no-store").json(await service.lireDepot(req.params.jeton));
   });
 
-  const cookie = { httpOnly: true, sameSite: "lax", secure: securise, path: "/" } as const;
+  app.get("/confidentialite", (_req, res) => { res.type("html").send(pageConfidentialite(config)); });
+  app.get("/api/ouverture", (_req, res) => { res.json({ inscriptionLibre: config.inscriptionLibre }); });
+  app.post("/api/inscription", express.json(), async (req, res) => {
+    if (req.body?.accepte !== true) throw new ErreurUtilisateur("Demande invalide."); // JSON exigé : un autre site ne peut pas l'envoyer
+    ouvrirSession(res, await service.inscrire()).status(201).json({ ok: true });
+  });
   app.post("/api/session", express.json(), async (req, res) => {
     const acces = String(req.body?.acces ?? "");
     if (!(await stockage.compteParJeton(acces))) throw new ErreurUtilisateur("Lien d'accès invalide ou remplacé.", 401);
-    res.cookie("acces", acces, { ...cookie, maxAge: 180 * 24 * 3600_000 }).json({ ok: true });
+    ouvrirSession(res, acces).json({ ok: true });
   });
 
   // Tout ce qui suit exige un client identifié
@@ -59,6 +67,7 @@ export function creerApp(service: Service, config: Config) {
     const compte = await stockage.compteParJeton(acces);
     if (!compte) throw new ErreurUtilisateur("Ouvrez votre lien d'accès personnel.", 401);
     res.locals.client = compte.id;
+    res.locals.acces = acces;
     next();
   };
   app.use(["/api", "/ebay"], identifier);
@@ -91,7 +100,16 @@ export function creerApp(service: Service, config: Config) {
     const [plateformes, annonces, compte] = await Promise.all([
       service.plateformes(client(res)), stockage.annonces(client(res)), stockage.compte(client(res))
     ]);
-    res.json({ plateformes, annonces, codePostal: compte.codePostal ?? "", etats: ETATS, photosMax: PHOTOS_MAX });
+    ouvrirSession(res, res.locals.acces); // prolongée à chaque visite : un compte sans lien ne doit pas se perdre
+    res.json({ plateformes, annonces, codePostal: compte.codePostal ?? "", etats: ETATS, photosMax: PHOTOS_MAX, accordIA: Boolean(compte.accordIA) });
+  });
+  app.post("/api/accord-ia", async (_req, res) => {
+    await stockage.modifierCompte(client(res), c => { c.accordIA = new Date().toISOString(); });
+    res.json({ ok: true });
+  });
+  app.delete("/api/compte", async (_req, res) => {
+    await service.supprimerCompte(client(res));
+    res.clearCookie("acces", cookie).json({ ok: true });
   });
   app.post("/api/annonces", async (req, res) => {
     const { photos } = lire(Creation, req.body);
@@ -99,6 +117,9 @@ export function creerApp(service: Service, config: Config) {
   });
   app.post("/api/annonces/:ref/rediger", async (req, res) => {
     res.json(await service.rediger(client(res), req.params.ref, lire(Note, req.body).note));
+  });
+  app.post("/api/annonces/:ref/prix", async (req, res) => {
+    res.json(await service.prixMarche(client(res), req.params.ref));
   });
   app.patch("/api/annonces/:ref", async (req, res) => {
     res.json(await service.modifier(client(res), req.params.ref, req.body ?? {}));

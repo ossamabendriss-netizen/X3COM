@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type Annonce, ErreurUtilisateur, PHOTOS_MAX } from "./modele.js";
 
@@ -11,6 +11,8 @@ export interface Compte {
   /** Choix mémorisés (conditions de vente eBay...) pour ne pas les redemander. */
   preferences: Record<string, string>;
   ia?: { jour: string; appels: number };
+  /** Date à laquelle le client a accepté l'envoi de ses photos à l'IA. */
+  accordIA?: string;
 }
 
 const ID = /^[a-z0-9_-]{1,40}$/;
@@ -90,6 +92,11 @@ export class Stockage {
       await this.ecrire(join(this.dossier(client), "compte.json"), compte);
       return compte;
     });
+  }
+
+  /** Efface définitivement le compte, ses annonces, ses photos et son autorisation eBay. */
+  async supprimerCompte(client: string): Promise<void> {
+    await this.enSerie(client, () => rm(this.dossier(client), { recursive: true }));
   }
 
   // ---- Annonces ----

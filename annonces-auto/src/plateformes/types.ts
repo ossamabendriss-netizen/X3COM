@@ -20,6 +20,10 @@ export interface Connecteur {
   nom: string;
   /** automatique : l'outil met en ligne. assiste : l'outil prépare, le vendeur valide dans l'application. */
   mode: "automatique" | "assiste";
+  /** Assisté : vrai si un script remplit le formulaire ; sinon le vendeur colle les textes préparés. */
+  remplissage?: boolean;
+  /** À savoir avant de choisir cette plateforme. */
+  conseil?: string;
   /** Pourquoi la plateforme n'est pas utilisable pour ce client, ou undefined si elle l'est. */
   indisponible(client: string): Promise<{ raison: string; connexion?: string } | undefined>;
   /** Questions de la plateforme ; celles sans `reponse` bloquent la publication. */
